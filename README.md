@@ -56,7 +56,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
    - **Invoices**: each card has a real invoice page (`/facture/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
    - **Prepare message** asks the LLM for a draft that may only use the card's figures; the same amount guard as the agent blocks anything else.
 5. **Shared state:** when a customer says "I paid" or "I dispute this invoice", the agent pauses or freezes the reminder, and the invoice leaves the collection queue at once. A dispute opens a ticket for accounting and never promises a credit note.
-6. **Morning brief for management** (sidebar **Morning brief**): key figures (calls taken by the AI, messages sent, decisions waiting, overdue to collect), today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit, parts missing for today's visits), what waits for a human, and the queues, each line linking to the right screen. **Send to management** e-mails the same content (deterministic, no AI) to the demo inbox.
+6. **Morning brief for management** (sidebar **Morning brief**): key figures (calls taken by the AI, messages sent, decisions waiting, overdue to collect), today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit, parts missing for today's visits), what waits for a human, and the queues, each line linking to the right screen. **Send to management** e-mails the same content (deterministic, no AI) to the demo inbox. Below, **What people say vs what the data shows**: six claims quoted word for word from the managers' interviews, each next to the figure the engine recomputes from the raw files and a verdict drawn from it (the CFO's "DSO around 50 days" is 73; "our quotes go out in 48 hours" is 6 days; "we lose one call out of three on Monday mornings" is confirmed at 32%).
 
 ---
 
@@ -69,7 +69,7 @@ Open **[the live app](https://brevane-production.up.railway.app)**.
 3. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 4. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
 5. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
-6. **Morning brief** → what the AI handled, what waits for a human, today's risks → **Send to management** (to the demo inbox).
+6. **Morning brief** → what the AI handled, what waits for a human, today's risks, and what the managers said in their interviews against what the data shows → **Send to management** (to the demo inbox).
 7. **Phone** (green button, bottom left) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
 
 Every number on screen can be traced to `data/` through the IDs shown on the cards.
@@ -110,7 +110,7 @@ flowchart LR
     end
     subgraph V["4 · Verification"]
         direction TB
-        TDD["181 pytest tests<br/>966 invoices / €800,434<br/>DSO 72 d · 65 renewals / €85,220<br/>invoice page total = engine amount"]
+        TDD["183 pytest tests<br/>966 invoices / €800,434<br/>DSO 72 d · 65 renewals / €85,220<br/>invoice page total = engine amount"]
         TDD --> BUG["A failing test caught a data bug<br/>duplicated row: 109 bills, not 110"]
         BENCH["LLM benchmark on real tool calls<br/>latency + free quotas<br/>→ Gemini, NVIDIA NIM, Groq"]
         UI["Headless Chrome checks<br/>desktop and 390 px"]
@@ -174,7 +174,7 @@ flowchart TD
 ```bash
 cp .env.example .env            # add at least one LLM key (GEMINI_API_KEY, NVIDIA_API_KEY or GROQ_API_KEY)
 uv sync
-uv run pytest -q                # 181 tests, no network
+uv run pytest -q                # 183 tests, no network
 uv run uvicorn backend.app:app --reload --port 8000
 # in another terminal, for the front with hot reload:
 pnpm --dir frontend install && API_TARGET=http://localhost:8000 pnpm --dir frontend dev
