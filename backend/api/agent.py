@@ -1,12 +1,14 @@
 """Routes de l'agent client : POST /api/agent, GET /api/demo/clients."""
 import functools
+import re
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 from backend import config
 from backend.agent.agent import repondre
 from backend.engine.data import BrevaneData, get_data, valid_contract
-from backend.engine.identity import get_client
+from backend.engine.identity import _fold, get_client
 from backend.engine.service import account_status, intervention_status
 from backend.models import AgentReply, AgentRequest
 
@@ -104,3 +106,77 @@ def demo_clients() -> list[dict]:
 @router.get("/api/demo/clients")
 async def demo_clients_route() -> list[dict]:
     return demo_clients()
+
+
+_CHASE = re.compile(r"toujours personne|\?\? technicien|relance", re.I)
+
+
+@functools.cache
+def _client_by_domain() -> dict[str, str]:
+    """Domaine de l'expéditeur -> client (les domaines reprennent le nom de l'établissement ; EBP n'a pas d'e-mail)."""
+    d = get_data()
+    out: dict[str, str] = {}
+    for r in d.cli:
+        if r["email"] and "@" in r["email"]:
+            out.setdefault(r["email"].split("@", 1)[1].split(".")[0], r["id_client"])
+    for r in d.cly:
+        out.setdefault(_fold(r["Nom"]).replace(" ", ""), r["Code"])
+    return out
+
+
+@functools.cache
+def demo_emails() -> list[dict]:
+    """5 vrais mails de relance clients (« Toujours personne ») : 3 sav@, 2 sav-lyon@, les plus récents d'abord,
+    en privilégiant les clients qui ont une intervention planifiée."""
+    d = get_data()
+    by_domain = _client_by_domain()
+    today = config.TODAY.isoformat()
+    picked: list[dict] = []
+    for boite, n in (("sav@brevane-fc.fr", 3), ("sav-lyon@brevane-fc.fr", 2)):
+        cands = []
+        for e in d.emails:
+            if (e["boite"] != boite or "brevane" in (e["de"] or "") or e["date"] >= today
+                    or not _CHASE.search(e["objet"] or "")):
+                continue
+            cid = by_domain.get((e["de"] or "").split("@")[-1].split(".")[0])
+            if cid and get_client(d, cid):
+                cands.append((cid in d.planif_by_client, e["date"], e, cid))
+        cands.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        seen: set[str] = set()
+        for _, _, e, cid in cands:
+            if cid in seen:
+                continue
+            seen.add(cid)
+            ref = get_client(d, cid)
+            picked.append({"id": e["id"], "thread": e["thread"], "boite": boite, "date": e["date"], "de": e["de"],
+                           "objet": e["objet"], "corps": e["corps"].strip(), "client_id": cid,
+                           "client_nom": ref.nom, "site": ref.site})
+            if len(seen) == n:
+                break
+    return picked
+
+
+@router.get("/api/demo/emails")
+async def demo_emails_route() -> list[dict]:
+    return demo_emails()
+
+
+class EmailReply(BaseModel):
+    corps: str
+    objet: str | None = None
+
+
+@router.post("/api/demo/emails/{message_id}/reply")
+async def reply_email(message_id: str, body: EmailReply):
+    """Envoie la réponse (relue par un humain) via l'outbox : toujours redirigée vers le destinataire démo."""
+    mail = next((e for e in demo_emails() if e["id"] == message_id), None)
+    if mail is None:
+        raise HTTPException(status_code=404, detail="message inconnu")
+    if not body.corps.strip():
+        raise HTTPException(status_code=422, detail="réponse vide")
+    try:
+        from backend.outbox import send
+    except ImportError:
+        raise HTTPException(status_code=503, detail="outbox pas encore disponible")
+    objet = body.objet or (mail["objet"] if mail["objet"].lower().startswith("re:") else f"RE: {mail['objet']}")
+    return await send("email", mail["de"], objet, body.corps)
