@@ -1,6 +1,6 @@
 # Brévane 2.0 — the customer service and sales admin that run themselves
 
-> **Pitch:** two hires were refused by the court administrator, so one rules engine now answers customers (chat, voice, e-mail, WhatsApp) and prepares the sales-admin morning (invoices, collection, renewals, quotes), with a human validating every message. The AI understands and writes; **every amount, date and contract status comes from the engine**, computed on Brévane's real Paris and Lyon data.
+> **Pitch:** two hires were refused by the court administrator. When every advisor is busy, an AI now picks up Brévane's overflow phone line, recognises the customer, answers from the data, and hands a recap (and a prepared quote) to an advisor for the callback. It also drafts replies to customer e-mails and prepares the sales-admin morning (invoices, collection, renewals, quotes). A human validates every message. The AI understands and writes; **every amount, date and contract status comes from a rules engine** run on Brévane's real Paris and Lyon data. Customers never see a web page: the app is for employees.
 
 | | |
 |---|---|
@@ -10,19 +10,19 @@
 | **Demo link** | _to be added once recorded against the live URL_ |
 | **AI workflow chart** | [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) (Mermaid, renders on GitHub) |
 
-> **Judge access:** no login. The home page has two doors: **« Je suis un client »** (customer agent) and **« Je suis au bureau »** (morning cockpit). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox and the UI says so.
+> **Judge access:** no login. The app opens on the employees' **Bureau** with three tabs: **Rappels** (calls taken by the AI), **Mails** (customer e-mails with a prepared reply) and **Cockpit** (the morning queues). When the phone line is configured, a banner shows its number and an **« Appeler depuis le navigateur »** button, so you can call the real line with your computer's microphone. Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox and the UI says so.
 
 ---
 
 ## 1. The problem, and who it is for
 
-**Users:** a restaurant owner whose cold room is down and who calls « il arrive quand, le technicien ? », and the two people left in Brévane's sales-admin office (Paris and Lyon) who must invoice, chase payments and send quotes under court safeguard: **no hiring, no firing, cash needed in H1 2027**.
+**Users:** the advisors and sales-admin staff left in Brévane's office (customers keep calling and e-mailing as they do today; they never use a web page). A restaurant owner whose cold room is down calls « il arrive quand, le technicien ? »; the people in Brévane's sales-admin office (Paris and Lyon) who must invoice, chase payments and send quotes under court safeguard: **no hiring, no firing, cash needed in H1 2027**.
 
 **What the data shows** (figures from [`research/KNOWLEDGE_BASE.md`](research/KNOWLEDGE_BASE.md), reproducible with [`research/audit_brevane.py`](research/audit_brevane.py)):
 
 | Flow | Verified in the raw files |
 |---|---|
-| Calls | 93 113 calls, 14.8 % missed; at least 25 % are « when is the technician coming? »; 42.5 % of callers are not identified |
+| Calls | 93 113 calls, 13 795 never picked up (14.8 %); at least 25 % are « when is the technician coming? »; 42.5 % of callers are not identified |
 | Quotes | sent in 5–7 days (median); accepted 42 % of the time when sent within 2 days, 27 % after 14 days |
 | Collection | 966 overdue invoices never reminded (800 434 €); real payment delay 72 days, while the CFO believes 50 |
 | Renewals | 84 % of contracts renew when a proposal is sent, 33 % without; 65 contracts expire within 90 days (85 220 €/year) |
@@ -34,10 +34,11 @@
 
 ## 2. What we built
 
-One FastAPI app, one deterministic rules engine (`backend/engine/`), two pillars:
+One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agent with 15 tools on top of it, and an app for employees with three tabs:
 
-1. **Customer agent** (`/client`): identifies the caller (phone number, name, SIRET; asks « which site? » when a number is shared by several restaurants), then answers with 15 tools: technician slot, contract coverage, account and open invoices, leak-check status, new request with the right price, quote creation (sent with an acceptance link under 1 500 € HT, otherwise queued for a human), invoice resend, payment announced (pauses the reminder), invoice disputed (freezes it and opens a ticket, never promises a credit note). Text, voice (browser speech) and e-mail; WhatsApp via the Twilio sandbox when its credentials are set.
-2. **Morning cockpit** (`/bureau`): four queues computed by the engine for the demo date (1 December 2026):
+1. **Rappels — the overflow phone line** (Twilio Voice). When the line is full, the AI picks up in French, identifies the caller (phone number, name, SIRET; asks « which site? » when a number is shared by several restaurants), gives simple facts from the data (technician slot, contract coverage, open invoices) and prepares a quote if asked, **without sending it** on the phone. At hang-up, a card appears with the identified client, the reason, a recap checked by the amount guard, the transcript, the prepared quote and the number to call back.
+2. **Mails.** Real follow-up e-mails received on the Paris and Lyon support inboxes (« Toujours personne ? »). The agent reads the case and drafts the reply with the real slot or status; the employee rereads it and sends it.
+3. **Cockpit — the sales-admin morning.** Four queues computed by the engine for the demo date (1 December 2026):
 
    | Queue | Actions | Amount |
    |---|---:|---:|
@@ -46,8 +47,9 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), two pillars
    | Contract renewals within 90 days | 75 | 98 810 €/year |
    | Quotes waiting to be sent | 34 | 527 645 € HT |
 
-   Each card shows its source IDs (invoice, contract, intervention, quote). « Préparer le message » asks the LLM for a draft that may only use the card's figures; the user edits it and clicks « Valider et envoyer ». A formal notice (1 367 cases) or a quote above 1 500 € HT cannot leave without the validator's name.
-3. **Shared state:** when a customer tells the agent « I paid » or « I dispute this invoice », the invoice leaves the collection queue at once.
+   Each card shows its source IDs (invoice, contract, intervention, quote). « Préparer le message » asks the LLM for a draft that may only use the card's figures; the employee edits it and clicks « Valider et envoyer ». A formal notice (1 367 cases) or a quote above 1 500 € HT cannot leave without the validator's name.
+
+**Shared state:** when a customer says « I paid » or « I dispute this invoice », the agent pauses or freezes the reminder and the invoice leaves the collection queue at once; a dispute opens a ticket for accounting and never promises a credit note.
 
 ---
 
@@ -55,12 +57,11 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), two pillars
 
 Open **[the live app](https://brevane-production.up.railway.app)**.
 
-1. **« Je suis un client »** → choose « appelant inconnu » and type: `Bonjour, c'est la pizzeria Fratelli Paris 15, le technicien arrive quand ?`
-   → the agent identifies the client, reads the planning and answers « mardi 1er décembre, entre 8 h et 10 h, avec Stéphane; la pièce est arrivée ». The tools it called are listed under the answer.
-2. Then type: `D'accord. Et pour mon autre restaurant à Lyon, Pausa Café Lyon 5e ?` → two accounts match: the agent asks which one instead of guessing.
-3. **« Je suis au bureau »** → tab **Recouvrement** → open a card at the « mise en demeure » step → **Préparer le message** (the draft cites the 40 € recovery indemnity and article L441-10 only at this step) → **Valider et envoyer** stays locked until you type a name → the message appears in « Messages envoyés » with « mode démo : envoyé à … ».
+1. **Mails** → on the first e-mail (« relance intervention », a Paris restaurant asking when the technician comes) click **Préparer la réponse** → the agent looks up the case and drafts a reply with the real slot (Friday 5 December, 13:30–15:30, part received). Reread, then send: it goes to the demo inbox, never to the restaurant.
+2. **Cockpit** → tab **Recouvrement** → open a card at the « mise en demeure » step → **Préparer le message** (the draft cites the 40 € recovery indemnity and article L441-10 only at this step) → **Valider et envoyer** stays locked until you type a name → the message appears in « Messages envoyés » with « mode démo : envoyé à … ».
+3. **Phone line** (when the banner shows it) → **Appeler depuis le navigateur**, say the name of one of the example clients shown in the banner and ask « il arrive quand, le technicien ? » → hang up → the call appears in **Rappels** with its recap and transcript.
 
-Every number on screen can be traced to `data/` through the IDs shown on the card.
+Every number on screen can be traced to `data/` through the IDs shown on the cards.
 
 ---
 
@@ -68,7 +69,7 @@ Every number on screen can be traced to `data/` through the IDs shown on the car
 
 - **Cash:** 966 overdue invoices that nobody ever reminded (800 k€) are now first in a queue with the right tone for each step; chains are handled through their head office, without threats. Bringing the payment delay from 72 to 50 days frees about 1.06 M€ (knowledge base, §6.8).
 - **Revenue kept:** renewal proposals go out 60 days before expiry (84 % renew with a proposal vs 33 % without); quotes go out the same day instead of 5–7 days later.
-- **Time:** the agent absorbs the « when is he coming? » calls (at least a quarter of all calls) and the « I never received my quote » e-mails, with no new hire.
+- **Time and service:** the 13 795 calls that nobody picked up now reach an AI that answers the simple questions and leaves the advisor a ready-to-use callback card; the « when is he coming? » e-mails get a drafted answer in seconds, with no new hire.
 - **Beyond Brévane:** the engine/LLM split (rules compute, the model talks, a human signs) fits any SMB whose processes live in spreadsheets and in two people's heads.
 
 ---
@@ -88,12 +89,12 @@ flowchart TD
         KB --> PLAN["Two-person implementation plan<br/>shared pydantic + TypeScript contract<br/>tests written from the knowledge-base numbers"]
     end
     subgraph B["3 · Parallel build: 2 humans, each with Claude Code"]
-        PLAN --> PA["Person A session<br/>data loader · client identity · 15 agent tools<br/>agent loop + amount guard · voice · WhatsApp"]
+        PLAN --> PA["Person A session<br/>data loader · client identity · 15 agent tools<br/>agent loop + amount guard · phone line · mails"]
         PLAN --> PB["Person B session<br/>app shell · Docker · outbox · cockpit"]
         PB --> SUB["3 subagents in separate git worktrees<br/>collection + renewals · invoices to issue · quotes"]
     end
     subgraph V["4 · Verification"]
-        TDD["TDD: 113 pytest tests<br/>966 invoices / 800 434 € · DSO 72 d · 65 renewals / 85 220 €"]
+        TDD["TDD: 136 pytest tests<br/>966 invoices / 800 434 € · DSO 72 d · 65 renewals / 85 220 €"]
         BUG["Data bug caught by a failing test<br/>duplicated intervention row: 109 bills, not 110"]
         BENCH["LLM benchmark on real tool calls<br/>latency and free quotas: Gemini · NVIDIA NIM · Groq"]
         UI["Headless Chrome checks<br/>1440 px and 390 px, no horizontal scroll"]
@@ -113,7 +114,7 @@ flowchart TD
 flowchart TD
     DATA["Brévane data<br/>Paris + Lyon CSV / JSONL"] --> ENG["Deterministic rules engine (Python)<br/>identity · contract scope from the fleet · 2026 price grid<br/>6-week billing rule · reminder steps · renewals"]
     subgraph AG["Customer agent"]
-        CH["Web chat · voice · e-mail · WhatsApp"] --> LLM["LLM + 15 tools<br/>Gemini flash-lite, then NVIDIA Nemotron, then Groq gpt-oss<br/>(Claude when an Anthropic key is set)"]
+        CH["Overflow phone line (Twilio Voice) · customer e-mails"] --> LLM["LLM + 15 tools<br/>Gemini flash-lite, then NVIDIA Nemotron, then Groq gpt-oss<br/>(Claude when an Anthropic key is set)"]
         LLM --> GUARD["Amount guard<br/>a euro amount no tool returned → blocked, ticket to a human"]
     end
     subgraph CO["Morning cockpit"]
@@ -123,7 +124,10 @@ flowchart TD
     ENG --> LLM
     ENG --> Q
     LLM -. "payment announced · invoice disputed · quote prioritised" .-> Q
-    GUARD --> OUT["Outbox → demo inbox (Resend)<br/>never a real customer"]
+    GUARD --> CB["Rappels: callback card<br/>recap · transcript · prepared quote"]
+    CB --> HUMAN2["Advisor calls back"]
+    GUARD --> MAILD["Drafted e-mail reply<br/>reread by an employee"]
+    MAILD --> OUT["Outbox → demo inbox (Resend)<br/>never a real customer"]
     HUMAN --> OUT
 ```
 
@@ -138,8 +142,8 @@ flowchart TD
 
 - **Hosting:** one Docker image on Railway: FastAPI serves the API and the React build (no CORS, relative URLs only).
 - **Backend:** Python 3.12, FastAPI, pydantic v2, uv, pytest. Data loaded in memory at startup (Paris `,` CSVs; Lyon `;` + UTF-8 BOM, French decimals).
-- **Frontend:** Vite + React + TypeScript, French-only UI, mobile-first (390 px), no technical identifier on screen (`frontend/src/labels.ts`).
-- **External APIs:** Google Gemini, NVIDIA NIM, Groq (OpenAI-compatible chat completions); Anthropic Claude (optional); Resend (e-mail over HTTPS); Twilio WhatsApp sandbox (optional); Web Speech API in the browser.
+- **Frontend:** Vite + React + TypeScript, French-only UI, works down to 390 px, no technical identifier on screen (`frontend/src/labels.ts`).
+- **External APIs:** Google Gemini, NVIDIA NIM, Groq (OpenAI-compatible chat completions); Anthropic Claude (optional); Twilio Voice (phone line, speech recognition and French speech) and the Twilio Voice JavaScript SDK (call from the browser); Resend (e-mail over HTTPS).
 - **Open-source:** FastAPI, pydantic, httpx, the Anthropic Python SDK, React, Vite.
 
 ### Run it locally (development only)
@@ -147,7 +151,7 @@ flowchart TD
 ```bash
 cp .env.example .env            # add at least one LLM key (GEMINI_API_KEY, NVIDIA_API_KEY or GROQ_API_KEY)
 uv sync
-uv run pytest -q                # 113 tests, no network
+uv run pytest -q                # 136 tests, no network
 uv run uvicorn backend.app:app --reload --port 8000
 # in another terminal, for the front with hot reload:
 pnpm --dir frontend install && API_TARGET=http://localhost:8000 pnpm --dir frontend dev
@@ -160,11 +164,11 @@ Deploy: `scripts/deploy_railway.sh` (Railway CLI, builds the `Dockerfile`).
 | Path | Content |
 |---|---|
 | `backend/engine/` | rules engine: data loader, client identity, service tools, collection, renewals, billing, quotes, shared follow-ups |
-| `backend/agent/` | agent prompt, tools, loop and amount guard, WhatsApp webhook |
+| `backend/agent/` | agent prompt, tools, loop and amount guard, phone line (Twilio Voice), callback queue |
 | `backend/api/` | HTTP routes: agent, cockpit, quote page and acceptance |
 | `backend/llm.py`, `backend/llm_compat.py` | Claude client, and the free OpenAI-compatible provider chain |
 | `backend/outbox.py` | every outgoing message, always redirected to the demo recipient |
-| `frontend/src/` | home, customer console (`agent/`), morning cockpit (`cockpit/`) |
+| `frontend/src/` | employees' app: callbacks and mails (`bureau/`), morning cockpit (`cockpit/`) |
 | `research/` | knowledge base, audit script, product plan |
 | `docs/superpowers/plans/` | the two-person implementation plan we executed |
 
@@ -172,7 +176,8 @@ Deploy: `scripts/deploy_railway.sh` (Railway CLI, builds the `Dockerfile`).
 
 - Free LLM tiers have quotas; when every provider is out, the agent says so and hands over to a human with a ticket.
 - State (sent messages, created quotes) is in memory and resets on redeploy; the demo date is fixed to 1 December 2026.
-- WhatsApp needs Twilio sandbox credentials; without them the channel stays hidden in the UI.
+- The phone line needs Twilio credentials (trial account, US number); without them the banner shows no number and no call button. A real switchboard would forward calls to it only when every advisor is busy; in the demo, the Twilio number is the overflow line.
+- The Rappels tab is empty until someone calls: no fake calls are pre-loaded.
 
 ---
 
