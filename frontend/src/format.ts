@@ -1,9 +1,9 @@
 // Formats français partagés (montants, dates).
 
-const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
-const eurRond = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
-const dateLongue = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
-const dateCourte = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const eur = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' })
+const eurRond = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const dateLongue = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+const dateCourte = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 /** 1176.38 → « 1 176,38 € » ; arrondi à l'euro si rond = true. */
 export function formatEur(montant: number, rond = false): string {
@@ -19,7 +19,7 @@ function parse(iso: string): Date {
 export function formatDate(iso: string): string {
   const d = parse(iso)
   const texte = dateLongue.format(d)
-  return d.getDate() === 1 ? texte.replace(/^1 /, '1er ') : texte
+  return texte
 }
 
 /** « 2026-12-01 » → « 01/12/2026 » */
@@ -32,17 +32,17 @@ export function quand(iso: string): string {
   const d = parse(iso)
   const now = new Date()
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
   }
   if (d.getFullYear() === now.getFullYear()) {
-    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+    return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
   }
-  return d.toLocaleDateString('fr-FR')
+  return d.toLocaleDateString('en-US')
 }
 
 /** Date et heure complètes, pour l'en-tête d'un message. */
 export function dateHeure(iso: string): string {
-  return parse(iso).toLocaleString('fr-FR', {
+  return parse(iso).toLocaleString('en-US', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

@@ -5,7 +5,7 @@ import type { Rappel } from '../types'
 import { Avatar, LigneBoite, Squelette, Vide, Vue } from '../ui'
 
 const duree = (s: number | null) => (s === null ? null : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`)
-const nomDe = (r: Rappel) => r.client?.nom ?? r.numero ?? 'Numéro masqué'
+const nomDe = (r: Rappel) => r.client?.nom ?? r.numero ?? 'Hidden number'
 
 function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) {
   const d = duree(r.duree_s)
@@ -13,9 +13,9 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
     <article className="fil">
       <header className="fil-tete">
         <div className="fil-titres">
-          <h1>{r.motif ?? (r.statut === 'en_cours' ? 'Appel en cours' : 'Appel entrant')}</h1>
+          <h1>{r.motif ?? (r.statut === 'en_cours' ? 'Call in progress' : 'Incoming call')}</h1>
           <p className="fil-sous">
-            <span>{r.client ? r.client.nom : 'Client non identifié'}</span>
+            <span>{r.client ? r.client.nom : 'Unidentified customer'}</span>
             {r.client && <span className="tag">{r.client.site}</span>}
             <span className={`tag tag-${r.statut}`}>{RAPPEL_LABELS[r.statut] ?? label(r.statut)}</span>
           </p>
@@ -24,7 +24,7 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
           <div className="fil-actions">
             {r.statut === 'a_rappeler' && (
               <button type="button" className="btn" onClick={() => onTraite(r.id)}>
-                Marquer comme traité
+                Mark as handled
               </button>
             )}
             {r.numero && (
@@ -39,45 +39,45 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
       <div className="fil-corps">
         <section className="message">
           <header className="message-tete">
-            <Avatar nom="Accueil téléphonique" />
+            <Avatar nom="Phone desk" />
             <div className="message-qui">
-              <strong>Accueil téléphonique</strong>
+              <strong>Phone desk</strong>
               <span>
-                {r.numero ? `Appel du ${r.numero}` : 'Numéro masqué'}, {ORIGINE_LABELS[r.origine] ?? label(r.origine)}
+                {r.numero ? `Call from ${r.numero}` : 'Hidden number'}, {ORIGINE_LABELS[r.origine] ?? label(r.origine)}
                 {d ? `, ${d}` : ''}
               </span>
             </div>
             <time className="message-date">{dateHeure(r.debut)}</time>
           </header>
           {r.statut === 'en_cours' ? (
-            <p className="message-texte attente">L'assistant est en ligne avec le client.</p>
+            <p className="message-texte attente">The assistant is on the line with the customer.</p>
           ) : r.recap === null ? (
-            <p className="message-texte attente">Récapitulatif en cours de rédaction.</p>
+            <p className="message-texte attente">Summary being written.</p>
           ) : (
             <p className="message-texte">{r.recap}</p>
           )}
 
           {r.devis && (
             <a className="piece" href={`/devis/${r.devis.id}`} target="_blank" rel="noreferrer">
-              <span className="piece-type">Devis</span>
+              <span className="piece-type">Quote</span>
               <span className="piece-corps">
                 <strong>
                   {r.devis.id}
-                  {r.devis.estimation ? ' (estimation)' : ''}
+                  {r.devis.estimation ? ' (estimate)' : ''}
                 </strong>
                 <span>
-                  {formatEur(r.devis.total_ht)} HT, {formatEur(r.devis.total_ttc)} TTC
+                  {formatEur(r.devis.total_ht)} excl. VAT, {formatEur(r.devis.total_ttc)} incl. VAT
                 </span>
               </span>
               <span className="tag">{label(r.devis.statut)}</span>
             </a>
           )}
-          {r.ticket && <p className="note">Transmis à un conseiller, ticket {r.ticket}.</p>}
+          {r.ticket && <p className="note">Passed to an advisor, ticket {r.ticket}.</p>}
         </section>
 
         {r.transcription.length > 0 && (
-          <section className="transcription" aria-label="Transcription">
-            <h2 className="intertitre">Transcription</h2>
+          <section className="transcription" aria-label="Transcript">
+            <h2 className="intertitre">Transcript</h2>
             <ol>
               {r.transcription.map((x, i) => (
                 <li key={i} className={`bulle bulle-${x.auteur}`}>
@@ -116,23 +116,23 @@ export default function Rappels({ rappels, erreur, onTraite }: Props) {
       liste={
         <>
           <header className="liste-tete">
-            <h1>Rappels</h1>
-            <div className="segments" role="tablist" aria-label="Statut">
+            <h1>Call-backs</h1>
+            <div className="segments" role="tablist" aria-label="Status">
               <button type="button" role="tab" aria-selected={onglet === 'ouverts'} onClick={() => changer('ouverts')}>
-                À rappeler <span className="segments-n">{ouverts.length}</span>
+                To call back <span className="segments-n">{ouverts.length}</span>
               </button>
               <button type="button" role="tab" aria-selected={onglet === 'traites'} onClick={() => changer('traites')}>
-                Traités <span className="segments-n">{traites.length}</span>
+                Handled <span className="segments-n">{traites.length}</span>
               </button>
             </div>
           </header>
           {erreur && !rappels ? (
-            <Vide titre="Les rappels n'ont pas pu être chargés">Nouvel essai automatique dans quelques secondes.</Vide>
+            <Vide titre="Call-backs could not be loaded">Retrying automatically in a few seconds.</Vide>
           ) : !rappels ? (
             <Squelette />
           ) : liste.length === 0 ? (
-            <Vide titre={onglet === 'ouverts' ? 'Aucun appel à rappeler' : 'Aucun appel traité'}>
-              {onglet === 'ouverts' ? "Les appels pris quand la ligne est pleine arrivent ici." : null}
+            <Vide titre={onglet === 'ouverts' ? 'No calls to return' : 'No handled calls'}>
+              {onglet === 'ouverts' ? "Calls taken while the line is busy land here." : null}
             </Vide>
           ) : (
             <div className="liste">
@@ -145,12 +145,12 @@ export default function Rappels({ rappels, erreur, onTraite }: Props) {
                     id: r.id,
                     nom: nomDe(r),
                     quand: quand(r.debut),
-                    objet: r.motif ?? (r.statut === 'en_cours' ? 'Appel en cours' : 'Récapitulatif en préparation'),
+                    objet: r.motif ?? (r.statut === 'en_cours' ? 'Call in progress' : 'Summary in progress'),
                     extrait: r.recap,
                     fort: r.statut === 'a_rappeler',
                     etiquettes: (
                       <>
-                        {r.statut === 'en_cours' && <span className="tag tag-en_cours">En ligne</span>}
+                        {r.statut === 'en_cours' && <span className="tag tag-en_cours">On the line</span>}
                         {r.client && <span className="tag">{r.client.site}</span>}
                         {r.devis && <span className="tag">Devis {formatEur(r.devis.total_ht, true)} HT</span>}
                       </>
@@ -166,7 +166,7 @@ export default function Rappels({ rappels, erreur, onTraite }: Props) {
         courant ? (
           <Detail key={courant.id} r={courant} onTraite={onTraite} />
         ) : (
-          <Vide titre="Aucun appel sélectionné" />
+          <Vide titre="No call selected" />
         )
       }
     />

@@ -52,22 +52,22 @@ export default function FileView({ file, resume, onChange }: Props) {
             <h1>{FILE_LABELS[file]}</h1>
             {resume && (
               <p className="liste-sous">
-                {resume.nb.toLocaleString('fr-FR')} {resume.nb > 1 ? 'actions' : 'action'} pour{' '}
+                {resume.nb.toLocaleString('en-US')} {resume.nb > 1 ? 'actions' : 'action'} for{' '}
                 {formatEur(resume.montant_eur, true)}
                 {resume.validation > 0 && (
-                  <span className="tag tag-validation">{resume.validation.toLocaleString('fr-FR')} à valider</span>
+                  <span className="tag tag-validation">{resume.validation.toLocaleString('en-US')} to approve</span>
                 )}
               </p>
             )}
             {file === 'recouvrement' && <RelancesAuto />}
           </header>
           {erreur && !actions ? (
-            <Vide titre="La file n'a pas pu être chargée">{erreur}</Vide>
+            <Vide titre="The queue could not be loaded">{erreur}</Vide>
           ) : !actions ? (
             <Squelette />
           ) : actions.length === 0 ? (
-            <Vide titre="Rien à faire dans cette file">
-              {file === 'recouvrement' ? 'Toutes les relances partent seules, mise en demeure comprise.' : null}
+            <Vide titre="Nothing to do in this queue">
+              {file === 'recouvrement' ? 'All reminders go out on their own, formal notice included.' : null}
             </Vide>
           ) : (
             <div className="liste">
@@ -86,7 +86,7 @@ export default function FileView({ file, resume, onChange }: Props) {
                       <>
                         <span className="tag">{a.client.site}</span>
                         {a.echeance && <span className="tag">{formatDateCourte(a.echeance)}</span>}
-                        {a.statut === 'envoye' && <span className="tag tag-traite">Envoyé</span>}
+                        {a.statut === 'envoye' && <span className="tag tag-traite">Sent</span>}
                       </>
                     ),
                   }}
@@ -94,8 +94,8 @@ export default function FileView({ file, resume, onChange }: Props) {
               ))}
               {actions.length < total && (
                 <button type="button" className="liste-plus" onClick={() => setLimit((l) => l + PAGE)}>
-                  Afficher {Math.min(PAGE, total - actions.length)} de plus ({actions.length} sur{' '}
-                  {total.toLocaleString('fr-FR')})
+                  Show {Math.min(PAGE, total - actions.length)} more ({actions.length} of{' '}
+                  {total.toLocaleString('en-US')})
                 </button>
               )}
             </div>
@@ -115,7 +115,7 @@ export default function FileView({ file, resume, onChange }: Props) {
             onNext={suivante}
           />
         ) : (
-          <Vide titre="Aucune action sélectionnée" />
+          <Vide titre="No action selected" />
         )
       }
     />

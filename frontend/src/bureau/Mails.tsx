@@ -53,7 +53,7 @@ function Detail({
       })
       maj({ brouillon: r.reponse, outils: r.outils_appeles, escalade: r.escalade, etat: 'repos' })
     } catch {
-      maj({ etat: 'repos', erreur: "Le brouillon n'a pas pu être préparé. Réessayez." })
+      maj({ etat: 'repos', erreur: "The draft could not be prepared. Try again." })
     }
   }
 
@@ -67,7 +67,7 @@ function Detail({
       maj({ resultat: m, etat: 'repos' })
       onEnvoye()
     } catch {
-      maj({ etat: 'repos', erreur: "L'envoi a échoué. Réessayez." })
+      maj({ etat: 'repos', erreur: "Sending failed. Try again." })
     }
   }
 
@@ -107,8 +107,8 @@ function Detail({
                 <strong>Brévane</strong>
                 <span>
                   {rep.resultat.livre
-                    ? `Envoyé à ${rep.resultat.destinataire_demo}`
-                    : `Non envoyé : ${rep.resultat.erreur ?? 'canal non configuré'}`}
+                    ? `Sent to ${rep.resultat.destinataire_demo}`
+                    : `Not sent: ${rep.resultat.erreur ?? 'channel not configured'}`}
                 </span>
               </div>
               <time className="message-date">{dateHeure(rep.resultat.envoye_le)}</time>
@@ -122,26 +122,26 @@ function Detail({
         <div className="redaction">
           <div className="redaction-tete">
             <span>
-              À <strong>{mail.de}</strong>
+              To <strong>{mail.de}</strong>
             </span>
             {rep.brouillon !== null && (
               <button type="button" className="lien" onClick={preparer} disabled={occupe}>
-                Rédiger à nouveau
+                Redraft
               </button>
             )}
           </div>
           {rep.brouillon === null ? (
             <div className="redaction-vide">
-              <p>L'assistant rédige une réponse à partir du dossier du client. Vous la relisez avant l'envoi.</p>
+              <p>The assistant drafts a reply from the customer's file. You review it before sending.</p>
               <button type="button" className="btn btn-primaire" onClick={preparer} disabled={occupe}>
-                {rep.etat === 'redaction' ? 'Rédaction…' : 'Préparer la réponse'}
+                {rep.etat === 'redaction' ? 'Drafting…' : 'Prepare reply'}
               </button>
             </div>
           ) : (
             <>
               <textarea
                 className="redaction-texte"
-                aria-label="Réponse"
+                aria-label="Reply"
                 value={rep.brouillon}
                 onChange={(e) => maj({ brouillon: e.target.value })}
                 disabled={occupe}
@@ -149,13 +149,13 @@ function Detail({
               />
               {(rep.outils.length > 0 || rep.escalade) && (
                 <div className="redaction-verif">
-                  {rep.outils.length > 0 && <span className="redaction-verif-titre">Vérifié dans le dossier</span>}
+                  {rep.outils.length > 0 && <span className="redaction-verif-titre">Checked in the file</span>}
                   {[...new Set(rep.outils)].map((o) => (
                     <span key={o} className="tag">
                       {label(o)}
                     </span>
                   ))}
-                  {rep.escalade && <span className="tag tag-a_rappeler">Conseiller prévenu</span>}
+                  {rep.escalade && <span className="tag tag-a_rappeler">Advisor notified</span>}
                 </div>
               )}
               <div className="redaction-pied">
@@ -165,9 +165,9 @@ function Detail({
                   onClick={envoyer}
                   disabled={occupe || !rep.brouillon.trim()}
                 >
-                  {rep.etat === 'envoi' ? 'Envoi…' : 'Envoyer'}
+                  {rep.etat === 'envoi' ? 'Sending…' : 'Send'}
                 </button>
-                <span className="redaction-note">Les envois partent vers l'adresse de test.</span>
+                <span className="redaction-note">Messages go to the test address.</span>
               </div>
             </>
           )}
@@ -199,15 +199,15 @@ export default function Mails({ mails, erreur, onEnvoye }: Props) {
       liste={
         <>
           <header className="liste-tete">
-            <h1>Mails</h1>
-            <p className="liste-sous">Boîtes SAV de Paris et de Lyon</p>
+            <h1>Inbox</h1>
+            <p className="liste-sous">Paris and Lyon service inboxes</p>
           </header>
           {erreur ? (
-            <Vide titre="Les mails n'ont pas pu être chargés">Rechargez la page dans un instant.</Vide>
+            <Vide titre="E-mails could not be loaded">Reload the page in a moment.</Vide>
           ) : !mails ? (
             <Squelette />
           ) : mails.length === 0 ? (
-            <Vide titre="Boîte vide" />
+            <Vide titre="Inbox empty" />
           ) : (
             <div className="liste">
               {mails.map((m) => {
@@ -227,8 +227,8 @@ export default function Mails({ mails, erreur, onEnvoye }: Props) {
                       etiquettes: (
                         <>
                           <span className="tag">{boiteDe(m)}</span>
-                          {envoye && <span className="tag tag-traite">Répondu</span>}
-                          {!envoye && reponses[m.id]?.brouillon && <span className="tag">Brouillon</span>}
+                          {envoye && <span className="tag tag-traite">Replied</span>}
+                          {!envoye && reponses[m.id]?.brouillon && <span className="tag">Draft</span>}
                         </>
                       ),
                     }}
@@ -249,7 +249,7 @@ export default function Mails({ mails, erreur, onEnvoye }: Props) {
             onEnvoye={onEnvoye}
           />
         ) : (
-          <Vide titre="Aucun mail sélectionné" />
+          <Vide titre="No e-mail selected" />
         )
       }
     />
