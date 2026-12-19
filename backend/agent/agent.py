@@ -70,8 +70,13 @@ def montants_non_sources(reponse: str, sorties_outils: list[str]) -> list[str]:
 def _user_text(req: AgentRequest, first_turn: bool) -> str:
     parts = []
     if first_turn:
-        canal = {"web": "chat web (ou appel vocal)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
-        parts.append(f"[Canal : {canal}]")
+        if req.canal == "telephone":
+            parts.append("[Canal : téléphone — appel pris en débordement, tous les conseillers sont occupés. "
+                         "Réponses de deux phrases au plus, lisibles à voix haute. Ne promettez aucun rappel à "
+                         "heure fixe ; au-delà d'une information simple, dites qu'un conseiller rappelle.]")
+        else:
+            canal = {"web": "chat web (ou appel vocal)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
+            parts.append(f"[Canal : {canal}]")
         ref = get_client(get_data(), req.client_id) if req.client_id else None
         if ref:
             parts.append(f"[Appelant déjà identifié : client_id={ref.id}, {ref.nom} ({ref.site})"
@@ -83,6 +88,19 @@ def _user_text(req: AgentRequest, first_turn: bool) -> str:
                          "« Le service client Brévane ».]")
     parts.append(req.message)
     return "\n".join(parts)
+
+
+def _client_from(trace: list[tuple[str, str]], req: AgentRequest) -> str | None:
+    """Client identifié pendant l'échange (dernier identifier_client sans ambiguïté), sinon celui de la requête."""
+    for name, out in reversed(trace):
+        if name == "identifier_client":
+            try:
+                data = json.loads(out)
+            except ValueError:
+                continue
+            if data.get("trouve") and data.get("clients"):
+                return data["clients"][0]["id"]
+    return req.client_id
 
 
 def _quote_from(trace: list[tuple[str, str]]) -> Quote | None:
@@ -115,6 +133,7 @@ async def _repondre(req: AgentRequest) -> AgentReply:
     user_msg = {"role": "user", "content": _user_text(req, first_turn=not history)}
     trace: list[tuple[str, str]] = []
     token = agent_tools.TRACE.set(trace)
+    canal_token = agent_tools.CANAL.set(req.canal)
     new_messages: list = []
     last = None
     try:
@@ -129,9 +148,10 @@ async def _repondre(req: AgentRequest) -> AgentReply:
         log.exception("agent: LLM unavailable")
         ticket = await _escalader(f"Agent indisponible ({type(e).__name__}).", req)
         return AgentReply(session_id=req.session_id, reponse=INDISPONIBLE_MSG, outils_appeles=[n for n, _ in trace],
-                          escalade=True, ticket=ticket)
+                          escalade=True, ticket=ticket, client_id=_client_from(trace, req))
     finally:
         agent_tools.TRACE.reset(token)
+        agent_tools.CANAL.reset(canal_token)
     return await _finir(req, history, user_msg, trace, new_messages, last)
 
 
@@ -171,7 +191,7 @@ async def _finir(req: AgentRequest, history: list, user_msg: dict, trace: list, 
                 f"Réponse de l'agent inexploitable ({last.stop_reason if last else 'aucun message'}).", req)
         history.extend([user_msg, {"role": "assistant", "content": ESCALADE_MSG}])
         return AgentReply(session_id=req.session_id, reponse=ESCALADE_MSG, outils_appeles=called,
-                          escalade=True, ticket=ticket)
+                          escalade=True, ticket=ticket, client_id=_client_from(trace, req))
 
     bad = montants_non_sources(reponse, outputs)
     if bad:
@@ -180,8 +200,9 @@ async def _finir(req: AgentRequest, history: list, user_msg: dict, trace: list, 
         # Ce tour est remplacé par l'escalade (ajout en fin d'historique seulement).
         history.extend([user_msg, {"role": "assistant", "content": GARDE_FOU_MSG}])
         return AgentReply(session_id=req.session_id, reponse=GARDE_FOU_MSG, outils_appeles=called + ["garde_fou"],
-                          escalade=True, ticket=ticket)
+                          escalade=True, ticket=ticket, client_id=_client_from(trace, req))
 
     history.extend([user_msg, *new_messages])
     return AgentReply(session_id=req.session_id, reponse=reponse, outils_appeles=called,
-                      escalade=ticket is not None, ticket=ticket, devis=_quote_from(trace))
+                      escalade=ticket is not None, ticket=ticket, devis=_quote_from(trace),
+                      client_id=_client_from(trace, req))

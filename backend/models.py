@@ -76,8 +76,8 @@ class AgentRequest(BaseModel):
     session_id: str
     message: str
     client_id: str | None = None
-    canal: Literal["web", "whatsapp", "email"] = "web"
-    telephone: str | None = None  # numéro de l'appelant quand il est connu (WhatsApp)
+    canal: Literal["web", "whatsapp", "email", "telephone"] = "web"
+    telephone: str | None = None  # numéro de l'appelant quand il est connu (WhatsApp, téléphone)
 
 
 class AgentReply(BaseModel):
@@ -87,6 +87,7 @@ class AgentReply(BaseModel):
     escalade: bool
     ticket: str | None = None
     devis: Quote | None = None
+    client_id: str | None = None  # client identifié pendant l'échange (ou celui de la requête)
 
 
 class Replique(BaseModel):
