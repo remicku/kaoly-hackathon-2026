@@ -127,6 +127,67 @@ def _files() -> list[str]:
     return out
 
 
+def _donnees(today: D.date) -> dict:
+    """Mêmes chiffres que le texte, structurés pour la page du brief (tuiles, risques, files)."""
+    d = get_data()
+    since = D.datetime.now() - D.timedelta(hours=24)
+    rappels = [r for r in callbacks.RAPPELS.values() if r.debut.replace(tzinfo=None) >= since]
+    sent = [m for m in outbox.OUTBOX if m.livre and m.envoye_le.replace(tzinfo=None) >= since
+            and not (m.action_id or "").startswith("brief-")]
+    rec_all = [a for a in cockpit._queue("recouvrement") if a.statut == "a_faire"]
+    rec_humain = [a for a in rec_all if not cockpit.part_seule(a)]
+    med = [a for a in rec_humain if cockpit._palier(a) == "mise_en_demeure"]
+    dev = [a for a in cockpit._queue("devis") if a.statut == "a_faire" and cockpit.validation_requise(a)]
+    decisions = []
+    if med:
+        decisions.append({"titre": "Formal notices to approve by name", "nb": len(med),
+                          "montant_eur": round(sum(a.montant_eur for a in med), 2), "unite": "incl. VAT",
+                          "lien": "/travail/recouvrement"})
+    if dev:
+        decisions.append({"titre": f"Quotes above {_eur(config.QUOTE_AUTO_SEND_MAX_HT)} to approve", "nb": len(dev),
+                          "montant_eur": round(sum(a.montant_eur for a in dev), 2), "unite": "excl. VAT",
+                          "lien": "/travail/devis"})
+    a_rappeler = sum(1 for r in callbacks.RAPPELS.values() if r.statut == "a_rappeler")
+    if a_rappeler:
+        decisions.append({"titre": "Customers to call back", "nb": a_rappeler, "montant_eur": None, "unite": None,
+                          "lien": "/rappels"})
+    risques = []
+    for r in d.planif:
+        if day(r["date_prevue"]) == today and r["statut"] == "en_attente_piece":
+            piece = d.cat.get(r["piece_attendue"], {}).get("libelle") or r["piece_attendue"] or "part"
+            risques.append({"type": "Part missing", "titre": r["client_nom"],
+                            "detail": f"visit today {r['creneau_prevu']}, waiting for {piece}", "montant_eur": None,
+                            "lien": f"/clients/{r['client_ref']}"})
+    for a in [a for a in cockpit._queue("renouvellements") if a.statut == "a_faire" and a.echeance
+              and a.echeance <= today + D.timedelta(days=7)]:
+        risques.append({"type": "Contract expiring", "titre": a.client.nom,
+                        "detail": f"expires on {a.echeance:%b %-d}, no renewal offer sent", "montant_eur": a.montant_eur,
+                        "unite": "a year", "lien": "/travail/renouvellements"})
+    for a in sorted(rec_all, key=lambda a: -a.montant_eur)[:3]:
+        retard = (today - a.echeance).days if a.echeance else 0
+        risques.append({"type": "Overdue invoice", "titre": a.client.nom,
+                        "detail": f"{a.sources['facture']}, {retard} days overdue"
+                                  + (" · chain: go through head office" if "chain " in a.raison else ""),
+                        "montant_eur": a.montant_eur, "unite": "incl. VAT", "lien": f"/clients/{a.client.id}"})
+    fac = [a for a in cockpit._queue("factures") if a.statut == "a_faire" and a.echeance
+           and a.echeance <= today + D.timedelta(days=7)]
+    if fac:
+        risques.append({"type": "Invoice deadline", "titre": f"{len(fac)} invoices to issue this week",
+                        "detail": "before the 6-week limit", "montant_eur": round(sum(a.montant_eur for a in fac), 2),
+                        "unite": "excl. VAT", "lien": "/travail/factures"})
+    return {
+        "kpis": {"appels_ia": len(rappels), "a_rappeler": a_rappeler, "messages_envoyes": len(sent),
+                 "relances_auto": sum(1 for m in sent if getattr(m, "auto", False)),
+                 "decisions": sum(x["nb"] for x in decisions),
+                 "a_encaisser_eur": round(sum(a.montant_eur for a in rec_all), 2),
+                 "factures_en_retard": len(rec_all)},
+        "decisions": decisions,
+        "risques": risques,
+        "files": [{**q, "lien": f"/travail/{q['file']}"} for q in cockpit.queues()],
+        "relance_auto": cockpit.relance_auto_active(),
+    }
+
+
 def compose(today: D.date | None = None) -> dict:
     today = today or config.TODAY
     sections = {"What was handled": _activite(), "Waiting for a human decision": _a_decider(),
@@ -140,7 +201,7 @@ def compose(today: D.date | None = None) -> dict:
     if config.PUBLIC_URL:
         parts += [f"Handle everything from the office app: {config.PUBLIC_URL}", ""]
     parts.append("Brévane 2.0")
-    return {"objet": objet, "corps": "\n".join(parts), "sections": sections}
+    return {"objet": objet, "corps": "\n".join(parts), "sections": sections, "donnees": _donnees(today)}
 
 
 @router.get("/api/brief")

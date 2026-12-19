@@ -1,9 +1,7 @@
 /* Morning brief page. Layout from index.css (fil); prefix br-. */
 
-.br-note {
-  margin-block: 0;
-  color: var(--encre-2);
-  font-size: 14px;
+.fil-corps.br-corps > * {
+  max-width: 1120px;
 }
 
 .br-resultat {
@@ -24,24 +22,212 @@
   color: #b42318;
 }
 
-.br-section {
-  padding: 16px 20px;
+/* ------------------------------------------------------------ indicateurs */
+.br-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.br-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--trait);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+  color: var(--encre);
+  text-decoration: none;
+}
+
+a.br-kpi:hover {
+  border-color: var(--accent);
+}
+
+.br-kpi-accent {
+  border-color: #f1d28a;
+  background: #fffaf0;
+}
+
+.br-kpi-label {
+  color: var(--encre-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.br-kpi-valeur {
+  font-size: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.br-kpi-sous {
+  color: var(--encre-3);
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------ cartes */
+.br-grille {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.br-colonne {
+  display: grid;
+  gap: 16px;
+}
+
+.br-carte {
+  overflow: hidden;
   border: 1px solid var(--trait);
   border-radius: var(--r);
   background: var(--surface);
   box-shadow: var(--ombre);
 }
 
-.br-section h2 {
-  margin: 0 0 10px;
-  font-size: 15px;
+.br-carte h2 {
+  margin: 0;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--trait-doux);
+  font-size: 14px;
   font-weight: 600;
 }
 
-.br-section ul {
-  display: grid;
-  gap: 6px;
+.br-vide {
   margin: 0;
-  padding-left: 18px;
+  padding: 16px 18px;
+  color: var(--encre-2);
   font-size: 14px;
+}
+
+.br-lignes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.br-lignes li + li {
+  border-top: 1px solid var(--trait-doux);
+}
+
+.br-ligne {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 18px;
+  color: var(--encre);
+  text-decoration: none;
+}
+
+.br-ligne:hover {
+  background: var(--survol);
+}
+
+.br-ligne-corps {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.br-ligne-corps strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.br-ligne-corps span {
+  color: var(--encre-2);
+  font-size: 13px;
+}
+
+.br-montant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.br-montant small {
+  color: var(--encre-3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.br-nombre {
+  min-width: 52px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--accent-doux);
+  color: var(--accent-fonce);
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.br-type {
+  flex-shrink: 0;
+  width: 118px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--trait-doux);
+  color: var(--encre-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.br-t-rouge {
+  background: #fdecea;
+  color: #b42318;
+}
+
+.br-t-orange {
+  background: #fdf0e1;
+  color: #9a4b00;
+}
+
+.br-t-bleu {
+  background: #e7f1f5;
+  color: #0b5870;
+}
+
+.br-t-violet {
+  background: #efeafa;
+  color: #5b3fa0;
+}
+
+.br-note {
+  margin-block: 0;
+  color: var(--encre-3);
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .br-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .br-grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .br-type {
+    width: auto;
+  }
 }
