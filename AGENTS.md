@@ -80,7 +80,7 @@ After a deploy, check the live API (`/api/health`, `/api/queues`) before saying 
 
 ## 7. Environment variables
 
-All documented in [`.env.example`](.env.example). The main ones: one LLM key (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, or `ANTHROPIC_API_KEY` for Claude), `DEMO_TODAY`, `DEMO_EMAIL` and `RESEND_API_KEY` (demo inbox), `VAPI_*` (phone line), `RELANCE_AUTO`, `RELANCE_AUTO_LOT`, `RELANCE_AUTO_INTERVALLE_MIN` (automatic messages), `STATE_DIR` (Railway volume; empty in dev and tests).
+All documented in [`.env.example`](.env.example). The main ones: one LLM key (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, or `ANTHROPIC_API_KEY` for Claude), `DEMO_TODAY`, `DEMO_EMAIL` and `RESEND_API_KEY` (demo inbox; `DEMO_EMAIL_AFFICHEE` hides it on the public deployment), `VAPI_*` (phone line), `RELANCE_AUTO`, `RELANCE_AUTO_LOT`, `RELANCE_AUTO_INTERVALLE_MIN` (automatic messages, sent only while someone has the app open), `EMAIL_MAX_JOUR` (daily e-mail cap, 50), `STATE_DIR` (Railway volume; empty in dev and tests).
 
 ## 8. Skills
 
