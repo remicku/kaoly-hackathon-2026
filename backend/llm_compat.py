@@ -1,9 +1,13 @@
 """Free OpenAI-compatible providers (Groq, Gemini, OpenRouter) for when no Anthropic key is set.
 
 Each provider is active when its API key is in the environment; they are tried in the order of
-LLM_PROVIDERS (default "groq,gemini,openrouter"). A provider that answers 429 (quota), 5xx or times out
-is set aside for a while and the next one takes over, mid-conversation if needed: the messages are in the
-standard chat format, so any of them can continue. Same tools, same prompt, same amount guard as Claude.
+LLM_PROVIDERS (default "gemini,groq,openrouter"); *_MODEL may list several models, comma-separated, each
+with its own quota. A model that answers 429 (quota), 5xx or times out is set aside for a while and the
+next one takes over, mid-conversation if needed: the messages are in the standard chat format, so any of
+them can continue. Same tools, same prompt, same amount guard as Claude.
+
+Measured on free accounts (Dec 2026): Groq allows 8 000 tokens/min and 100 requests/day per model, about
+one agent call per minute, so it is the fallback; Gemini flash-lite answers tool calls in about 1 s.
 
 Env per provider (key required, the rest optional):
   GROQ_API_KEY,       GROQ_MODEL,       GROQ_BASE_URL
@@ -21,13 +25,16 @@ import httpx
 log = logging.getLogger(__name__)
 
 DEFAULTS = {
-    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
-    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-flash-latest"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-flash-lite-latest,gemini-3.5-flash-lite"),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b,openai/gpt-oss-20b"),
     "openrouter": ("https://openrouter.ai/api/v1", ""),
 }
 COOLDOWN_S = 60.0
-TIMEOUT_S = 45.0
-_COOLING: dict[str, float] = {}  # provider -> monotonic time until which it is skipped
+TIMEOUT_S = 30.0
+# Gemini (thinking models) wants the thought_signature of its own tool calls back; for tool calls made by
+# another provider, its docs give this placeholder to skip the check.
+FOREIGN_SIGNATURE = "skip_thought_signature_validator"
+_COOLING: dict[str, float] = {}  # "provider:model" -> monotonic time until which it is skipped
 _TRANSPORT: httpx.AsyncBaseTransport | None = None  # tests inject an httpx.MockTransport here
 
 
@@ -42,19 +49,42 @@ class Provider:
     model: str
     api_key: str
 
+    @property
+    def id(self) -> str:
+        return f"{self.name}:{self.model}"
+
 
 def providers() -> list[Provider]:
     """Configured providers, in order (read at call time, so tests and Railway variables just work)."""
     out = []
-    for name in (os.environ.get("LLM_PROVIDERS") or "groq,gemini,openrouter").split(","):
+    for name in (os.environ.get("LLM_PROVIDERS") or "gemini,groq,openrouter").split(","):
         name = name.strip().lower()
         if name not in DEFAULTS:
             continue
         key = os.environ.get(f"{name.upper()}_API_KEY", "").strip()
-        base, model = DEFAULTS[name]
-        model = os.environ.get(f"{name.upper()}_MODEL", "").strip() or model
-        if key and model:
-            out.append(Provider(name, os.environ.get(f"{name.upper()}_BASE_URL", "").strip() or base, model, key))
+        base, models = DEFAULTS[name]
+        models = os.environ.get(f"{name.upper()}_MODEL", "").strip() or models
+        base = os.environ.get(f"{name.upper()}_BASE_URL", "").strip() or base
+        if key:
+            out += [Provider(name, base, m.strip(), key) for m in models.split(",") if m.strip()]
+    return out
+
+
+def _messages_for(p: Provider, messages: list[dict]) -> list[dict]:
+    """Gemini: every tool call carries a thought_signature (its own, or the placeholder for another provider's).
+    Others: no Gemini-specific field."""
+    out = []
+    for m in messages:
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            calls = []
+            for tc in m["tool_calls"]:
+                tc = {k: v for k, v in tc.items() if k != "extra_content"}
+                sig = ((m.get("_signatures") or {}).get(tc["id"]))
+                if p.name == "gemini":
+                    tc["extra_content"] = {"google": {"thought_signature": sig or FOREIGN_SIGNATURE}}
+                calls.append(tc)
+            m = {**{k: v for k, v in m.items() if k != "_signatures"}, "tool_calls": calls}
+        out.append(m)
     return out
 
 
@@ -67,9 +97,12 @@ async def _chat(messages: list[dict], tools: list[dict] | None = None, max_token
     """One chat completion, with fallback across providers. Returns the first choice's message + finish_reason."""
     errors = []
     now = time.monotonic()
-    candidates = [p for p in providers() if _COOLING.get(p.name, 0) <= now] or providers()
+    candidates = [p for p in providers() if _COOLING.get(p.id, 0) <= now] or providers()
     for p in candidates:
-        body: dict = {"model": p.model, "messages": messages, "max_tokens": max_tokens, "temperature": 0.2}
+        body: dict = {"model": p.model, "messages": _messages_for(p, messages), "max_tokens": max_tokens,
+                      "temperature": 0.2}
+        if p.name == "gemini" or "gpt-oss" in p.model:
+            body["reasoning_effort"] = os.environ.get("LLM_REASONING_EFFORT", "low")
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -78,21 +111,21 @@ async def _chat(messages: list[dict], tools: list[dict] | None = None, max_token
                 r = await http.post(f"{p.base_url}/chat/completions", json=body,
                                     headers={"Authorization": f"Bearer {p.api_key}"})
         except httpx.HTTPError as e:
-            _COOLING[p.name] = time.monotonic() + COOLDOWN_S
-            errors.append(f"{p.name}: {type(e).__name__}")
+            _COOLING[p.id] = time.monotonic() + COOLDOWN_S
+            errors.append(f"{p.id}: {type(e).__name__}")
             continue
         if r.status_code == 429 or r.status_code >= 500:
             retry = r.headers.get("retry-after", "")
-            _COOLING[p.name] = time.monotonic() + (float(retry) if retry.replace(".", "", 1).isdigit() else COOLDOWN_S)
-            errors.append(f"{p.name}: HTTP {r.status_code}")
+            _COOLING[p.id] = time.monotonic() + (float(retry) if retry.replace(".", "", 1).isdigit() else COOLDOWN_S)
+            errors.append(f"{p.id}: HTTP {r.status_code}")
             continue
         if r.status_code >= 400:  # bad request / auth: this provider can't serve it, try the next one
-            errors.append(f"{p.name}: HTTP {r.status_code} {r.text[:200]}")
+            errors.append(f"{p.id}: HTTP {r.status_code} {r.text[:200]}")
             continue
         choice = r.json()["choices"][0]
         msg = choice.get("message") or {}
         return {"content": msg.get("content") or "", "tool_calls": msg.get("tool_calls") or [],
-                "finish_reason": choice.get("finish_reason") or "stop", "provider": p.name}
+                "finish_reason": choice.get("finish_reason") or "stop", "provider": p.id}
     log.warning("llm_compat: all providers failed: %s", errors)
     raise LLMUnavailable("; ".join(errors) or "aucun fournisseur configuré")
 
@@ -119,6 +152,10 @@ async def run_tools(system: str, messages: list[dict], tools: list, max_iteratio
     for _ in range(max_iterations):
         res = await _chat([{"role": "system", "content": system}, *messages, *new], schemas)
         assistant: dict = {"role": "assistant", "content": res["content"]}
+        sigs = {tc["id"]: tc["extra_content"]["google"]["thought_signature"] for tc in res["tool_calls"]
+                if (tc.get("extra_content") or {}).get("google", {}).get("thought_signature")}
+        if sigs:
+            assistant["_signatures"] = sigs
         if res["tool_calls"]:
             assistant["tool_calls"] = [{"id": tc["id"], "type": "function",
                                         "function": {"name": tc["function"]["name"],

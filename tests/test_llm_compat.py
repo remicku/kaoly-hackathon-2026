@@ -28,7 +28,9 @@ def providers(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "gk")
     monkeypatch.setenv("GEMINI_API_KEY", "gm")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.delenv("LLM_PROVIDERS", raising=False)
+    monkeypatch.setenv("LLM_PROVIDERS", "groq,gemini")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-flash-lite-latest")
     monkeypatch.setattr(llm_compat, "_COOLING", {})
     seen: list[tuple[str, dict]] = []
     script: list[tuple[int, dict]] = []
@@ -105,3 +107,33 @@ async def test_cockpit_draft_uses_compat(providers):
     _, script = providers
     script += [(200, _reply("Bonjour, petit rappel concernant votre facture."))]
     assert await llm.rediger("Rédige une relance.", "facture FA-1") == "Bonjour, petit rappel concernant votre facture."
+
+
+def test_several_models_per_provider_default_order(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for k in ("LLM_PROVIDERS", "GROQ_MODEL", "GEMINI_MODEL", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    monkeypatch.setenv("GEMINI_API_KEY", "gm")
+    ids = [p.id for p in llm_compat.providers()]
+    assert ids[0].startswith("gemini:") and len(ids) == 4 and ids[-1] == "groq:openai/gpt-oss-20b"
+
+
+async def test_gemini_gets_its_signature_back_and_a_placeholder_for_others(providers, data):
+    seen, script = providers
+    sig = {"extra_content": {"google": {"thought_signature": "SIG-1"}}}
+    groq_call = _call("identifier_client", {"telephone": "0639981245"}, id="g1")
+    gemini_call = [{**_call("statut_intervention", {"client_id": "CLI-10000"}, id="m1")[0], **sig}]
+    script += [(200, _reply(tool_calls=groq_call)),          # groq: identification
+               (429, {}),                                      # groq out of quota
+               (200, _reply(tool_calls=gemini_call)),        # gemini continues the same turn
+               (200, _reply("Aucune intervention prévue."))]  # gemini (groq is cooling down)
+    r = await repondre(AgentRequest(session_id="compat-sig", message="il arrive quand ?"))
+    assert r.reponse == "Aucune intervention prévue."
+    last_sent = seen[-1][1]["messages"]
+    calls = {tc["id"]: tc for m in last_sent if m.get("tool_calls") for tc in m["tool_calls"]}
+    assert calls["g1"]["extra_content"]["google"]["thought_signature"] == llm_compat.FOREIGN_SIGNATURE
+    assert calls["m1"]["extra_content"]["google"]["thought_signature"] == "SIG-1"
+    assert all("_signatures" not in m for m in last_sent)
+    groq_sent = seen[0][1]["messages"]
+    assert all("extra_content" not in tc for m in groq_sent if m.get("tool_calls") for tc in m["tool_calls"])
