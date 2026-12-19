@@ -217,6 +217,8 @@ export default function BriefPage({ onSent }: { onSent?: () => void }) {
               </div>
             </div>
 
+            <Realite />
+
             <p className="br-note">
               Sent to management every morning at 8 a.m. Every figure comes from the rules engine, the call-backs and
               the messages actually sent; in this demo the e-mail goes to the demo inbox.
@@ -225,6 +227,55 @@ export default function BriefPage({ onSent }: { onSent?: () => void }) {
         )}
       </div>
     </div>
+  )
+}
+
+type Affirmation = {
+  qui: string
+  source: string
+  citation: string
+  mesure: string
+  detail: string
+  verdict: 'wrong' | 'confirmed' | 'overstated'
+}
+
+const VERDICT: Record<Affirmation['verdict'], { label: string; teinte: string }> = {
+  wrong: { label: 'Wrong', teinte: 'br-t-rouge' },
+  overstated: { label: 'Overstated', teinte: 'br-t-orange' },
+  confirmed: { label: 'Confirmed', teinte: 'br-t-bleu' },
+}
+
+// What managers said in their interviews, against the figure the engine recomputes from the raw files.
+function Realite() {
+  const [rows, setRows] = useState<Affirmation[] | null>(null)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  useEffect(() => {
+    get<Affirmation[]>('/api/brief/reality')
+      .then(setRows)
+      .catch((e: Error) => setErreur(e.message))
+  }, [])
+
+  if (erreur) return <p className="br-resultat br-ko">{erreur}</p>
+  if (!rows) return null
+  return (
+    <section className="br-carte br-realite">
+      <h2>What people say vs what the data shows</h2>
+      <ul className="br-lignes">
+        {rows.map((r) => (
+          <li key={r.citation} className="br-ligne br-affirmation">
+            <span className={`br-type ${VERDICT[r.verdict].teinte}`}>{VERDICT[r.verdict].label}</span>
+            <span className="br-ligne-corps">
+              <strong>“{r.citation}”</strong>
+              <span>
+                {r.qui}, interview · {r.detail}
+              </span>
+            </span>
+            <span className="br-montant">{r.mesure}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

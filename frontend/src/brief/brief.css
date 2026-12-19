@@ -210,6 +210,38 @@ a.br-kpi:hover {
   color: #5b3fa0;
 }
 
+.br-realite {
+  margin-bottom: 18px;
+}
+
+.br-affirmation:hover {
+  background: none;
+}
+
+.br-affirmation .br-montant {
+  white-space: nowrap;
+}
+
+.br-affirmation .br-ligne-corps strong {
+  overflow: visible;
+  white-space: normal;
+}
+
+@media (max-width: 480px) {
+  .br-affirmation {
+    flex-wrap: wrap;
+  }
+
+  .br-affirmation .br-ligne-corps {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .br-affirmation .br-montant {
+    margin-left: auto;
+  }
+}
+
 .br-note {
   margin-block: 0;
   color: var(--encre-3);
