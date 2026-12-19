@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HF_SPACE="${HF_SPACE:-choucavalier/brevane}"
+: "${HF_SPACE:?définir HF_SPACE=<user>/<space>, ex. HF_SPACE=moncompte/brevane scripts/deploy_hf.sh}"
 HF=(uvx --from huggingface_hub hf)
 
 STAGE="$(mktemp -d)"
