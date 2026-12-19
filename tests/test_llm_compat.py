@@ -28,6 +28,7 @@ def providers(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "gk")
     monkeypatch.setenv("GEMINI_API_KEY", "gm")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     monkeypatch.setenv("LLM_PROVIDERS", "groq,gemini")
     monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
     monkeypatch.setenv("GEMINI_MODEL", "gemini-flash-lite-latest")
@@ -46,6 +47,7 @@ def providers(monkeypatch):
 
 
 def test_enabled_only_without_anthropic_key(monkeypatch):
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     monkeypatch.setenv("GROQ_API_KEY", "gk")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk")
     assert llm_compat.enabled() is False
@@ -111,12 +113,14 @@ async def test_cockpit_draft_uses_compat(providers):
 
 def test_several_models_per_provider_default_order(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    for k in ("LLM_PROVIDERS", "GROQ_MODEL", "GEMINI_MODEL", "OPENROUTER_API_KEY"):
+    for k in ("LLM_PROVIDERS", "GROQ_MODEL", "GEMINI_MODEL", "NVIDIA_MODEL", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("GROQ_API_KEY", "gk")
     monkeypatch.setenv("GEMINI_API_KEY", "gm")
-    ids = [p.id for p in llm_compat.providers()]
-    assert ids[0].startswith("gemini:") and len(ids) == 4 and ids[-1] == "groq:openai/gpt-oss-20b"
+    monkeypatch.setenv("NVIDIA_API_KEY", "nv")
+    names = [p.name for p in llm_compat.providers()]
+    assert names == ["gemini", "gemini", "nvidia", "nvidia", "groq", "groq"]
+    assert llm_compat.providers()[2].base_url == "https://integrate.api.nvidia.com/v1"
 
 
 async def test_gemini_gets_its_signature_back_and_a_placeholder_for_others(providers, data):

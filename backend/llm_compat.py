@@ -1,7 +1,7 @@
-"""Free OpenAI-compatible providers (Groq, Gemini, OpenRouter) for when no Anthropic key is set.
+"""Free OpenAI-compatible providers (Gemini, NVIDIA NIM, Groq, OpenRouter) for when no Anthropic key is set.
 
 Each provider is active when its API key is in the environment; they are tried in the order of
-LLM_PROVIDERS (default "gemini,groq,openrouter"); *_MODEL may list several models, comma-separated, each
+LLM_PROVIDERS (default "gemini,nvidia,groq,openrouter"); *_MODEL may list several models, comma-separated, each
 with its own quota. A model that answers 429 (quota), 5xx or times out is set aside for a while and the
 next one takes over, mid-conversation if needed: the messages are in the standard chat format, so any of
 them can continue. Same tools, same prompt, same amount guard as Claude.
@@ -12,6 +12,8 @@ one agent call per minute, so it is the fallback; Gemini flash-lite answers tool
 Env per provider (key required, the rest optional):
   GROQ_API_KEY,       GROQ_MODEL,       GROQ_BASE_URL
   GEMINI_API_KEY,     GEMINI_MODEL,     GEMINI_BASE_URL
+  NVIDIA_API_KEY,     NVIDIA_MODEL,     NVIDIA_BASE_URL     (build.nvidia.com, about 40 requests/min free;
+                                                             super-vl: ~7 s per agent turn with tools, measured)
   OPENROUTER_API_KEY, OPENROUTER_MODEL, OPENROUTER_BASE_URL   (model required: no free default)
 """
 import json
@@ -26,6 +28,7 @@ log = logging.getLogger(__name__)
 
 DEFAULTS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-flash-lite-latest,gemini-3.5-flash-lite"),
+    "nvidia": ("https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-super-vl-120b-a12b,nvidia/nemotron-3.5-lightning-30b-a3b"),
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b,openai/gpt-oss-20b"),
     "openrouter": ("https://openrouter.ai/api/v1", ""),
 }
@@ -57,7 +60,7 @@ class Provider:
 def providers() -> list[Provider]:
     """Configured providers, in order (read at call time, so tests and Railway variables just work)."""
     out = []
-    for name in (os.environ.get("LLM_PROVIDERS") or "gemini,groq,openrouter").split(","):
+    for name in (os.environ.get("LLM_PROVIDERS") or "gemini,nvidia,groq,openrouter").split(","):
         name = name.strip().lower()
         if name not in DEFAULTS:
             continue
