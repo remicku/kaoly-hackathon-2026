@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
+import type Vapi from "@vapi-ai/web";
 import { get } from "../api";
 import "./telephone.css";
 
 interface VoiceConfig {
   numero: string | null;
   navigateur: boolean;
+  vapi: { public_key: string; assistant_id: string } | null; // appel navigateur par Vapi, sinon Twilio
   clients_exemples: { nom: string; site: string }[];
 }
 
@@ -42,12 +44,14 @@ export default function Telephone() {
   const [heure, setHeure] = useState(() => new Date());
   const device = useRef<Device | null>(null);
   const call = useRef<Call | null>(null);
+  const vapi = useRef<Vapi | null>(null);
 
   useEffect(() => {
     get<VoiceConfig>("/api/voice/config").then(setConfig, () => setConfig(null));
     return () => {
       call.current?.disconnect();
       device.current?.destroy();
+      vapi.current?.stop();
     };
   }, []);
 
@@ -66,6 +70,7 @@ export default function Telephone() {
 
   const fin = () => {
     call.current = null;
+    vapi.current = null;
     device.current?.destroy();
     device.current = null;
     setEtat("raccroche");
@@ -75,6 +80,23 @@ export default function Telephone() {
     setErreur(null);
     setEtat("connexion");
     try {
+      if (config.vapi) {
+        const { default: VapiClient } = await import("@vapi-ai/web");
+        const v = new VapiClient(config.vapi.public_key);
+        vapi.current = v;
+        v.on("call-start", () => {
+          setSecondes(0);
+          setEtat("en_ligne");
+        });
+        v.on("call-end", fin);
+        v.on("error", (e: unknown) => {
+          setErreur(messageErreur(e));
+          v.stop();
+          fin();
+        });
+        await v.start(config.vapi.assistant_id);
+        return;
+      }
       const [{ Device }, { token }] = await Promise.all([
         import("@twilio/voice-sdk"),
         get<{ token: string }>("/api/voice/token"),
@@ -103,6 +125,7 @@ export default function Telephone() {
 
   const raccrocher = () => {
     call.current?.disconnect();
+    vapi.current?.stop();
     fin();
   };
 
