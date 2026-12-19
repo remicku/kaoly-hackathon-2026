@@ -99,3 +99,15 @@ export function label(value: string | null | undefined): string {
   const text = value.replace(/_/g, ' ').toLowerCase()
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+// File des rappels (appels pris par l'IA).
+export const RAPPEL_LABELS: Record<string, string> = {
+  en_cours: 'Appel en cours',
+  a_rappeler: 'À rappeler',
+  traite: 'Traité',
+}
+
+export const ORIGINE_LABELS: Record<string, string> = {
+  telephone: 'Téléphone',
+  navigateur: 'Appel navigateur',
+}

@@ -25,6 +25,9 @@ from backend.engine.service import (
 TICKETS: dict[str, dict] = {}
 _TICKET_SEQ = itertools.count(1)
 
+# Canal de la requête en cours (au téléphone, l'agent prépare sans rien envoyer).
+CANAL: contextvars.ContextVar[str] = contextvars.ContextVar("agent_canal", default="web")
+
 # Trace des appels d'outils de la requête en cours : [(nom, sortie_json)].
 TRACE: contextvars.ContextVar[list[tuple[str, str]] | None] = contextvars.ContextVar("agent_trace", default=None)
 
@@ -271,6 +274,11 @@ async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces
     except ValueError as e:  # formule inconnue, remplacement sans devis comparable… : le modèle doit le dire
         return _out("creer_devis", {"erreur": str(e)})
     envoi = None
+    if CANAL.get() == "telephone":  # appel pris en débordement : le conseiller envoie après son rappel
+        q.statut = "a_valider"
+        save_quote(q)
+        return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": None,
+                                    "message": "devis préparé pour le conseiller, qui l'enverra après son rappel"})
     if q.total_ht <= config.QUOTE_AUTO_SEND_MAX_HT:
         lien = f"{config.PUBLIC_URL}/devis/{q.id}"
         corps = (f"Bonjour,\n\nVoici votre devis {q.id} : {q.total_ht:.2f} € HT, {q.total_ttc:.2f} € TTC.\n"

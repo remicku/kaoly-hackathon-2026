@@ -67,16 +67,6 @@ from backend.agent.tools import creer_devis
 from backend.engine import quotes
 
 
-@pytest.fixture
-def isolated_stores(monkeypatch):
-    """Devis et messages créés par le test ne fuient pas dans la file ADV ni l'historique des autres tests."""
-    monkeypatch.setattr(quotes, "QUOTES", {})
-    monkeypatch.setattr(outbox, "OUTBOX", [])
-    sent = []
-    monkeypatch.setattr(outbox, "_send_email", lambda to, subject, body: sent.append((to, subject, body)))
-    return sent
-
-
 async def test_small_quote_is_emailed_with_acceptance_link(data, isolated_stores, monkeypatch):
     monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
     out = json.loads(await creer_devis(client_id="CLI-10008", type="reparation", equipement_id="EQ-100045",

@@ -16,3 +16,16 @@ def client():
     from backend.app import app
 
     return TestClient(app)
+
+
+@pytest.fixture
+def isolated_stores(monkeypatch):
+    """Devis et messages créés par le test ne fuient pas dans la file ADV ni l'historique des autres tests."""
+    from backend import outbox
+    from backend.engine import quotes
+
+    monkeypatch.setattr(quotes, "QUOTES", {})
+    monkeypatch.setattr(outbox, "OUTBOX", [])
+    sent = []
+    monkeypatch.setattr(outbox, "_send_email", lambda to, subject, body: sent.append((to, subject, body)))
+    return sent

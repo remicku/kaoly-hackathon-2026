@@ -76,8 +76,8 @@ class AgentRequest(BaseModel):
     session_id: str
     message: str
     client_id: str | None = None
-    canal: Literal["web", "whatsapp", "email"] = "web"
-    telephone: str | None = None  # numéro de l'appelant quand il est connu (WhatsApp)
+    canal: Literal["web", "whatsapp", "email", "telephone"] = "web"
+    telephone: str | None = None  # numéro de l'appelant quand il est connu (WhatsApp, téléphone)
 
 
 class AgentReply(BaseModel):
@@ -87,3 +87,26 @@ class AgentReply(BaseModel):
     escalade: bool
     ticket: str | None = None
     devis: Quote | None = None
+    client_id: str | None = None  # client identifié pendant l'échange (ou celui de la requête)
+
+
+class Replique(BaseModel):
+    auteur: Literal["client", "ia"]
+    texte: str
+
+
+class Rappel(BaseModel):
+    """Appel pris par l'IA quand la ligne est pleine, à rappeler par un conseiller."""
+    id: str
+    call_sid: str
+    debut: datetime
+    duree_s: int | None = None
+    origine: Literal["telephone", "navigateur"]
+    numero: str | None = None  # le numéro qui a appelé, jamais celui du jeu de données
+    client: ClientRef | None = None
+    motif: str | None = None
+    recap: str | None = None
+    transcription: list[Replique] = []
+    devis: Quote | None = None
+    ticket: str | None = None
+    statut: Literal["en_cours", "a_rappeler", "traite"] = "en_cours"
