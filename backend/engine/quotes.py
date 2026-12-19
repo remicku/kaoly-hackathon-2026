@@ -39,7 +39,7 @@ def _r(x: float) -> float:
 
 
 def _eur(x: float) -> str:
-    return f"{x:,.2f}".replace(",", " ").replace(".", ",") + " €"
+    return f"€{x:,.2f}"
 
 
 def _client(d: BrevaneData, client_id: str) -> ClientRef:
@@ -59,7 +59,7 @@ def _line(libelle: str, quantite: float, pu: float, source: str) -> QuoteLine:
 
 
 def _included(libelle: str, quantite: float, formule: str, contrat_id: str) -> QuoteLine:
-    return QuoteLine(libelle=f"{libelle} : inclus dans votre contrat {formule}", quantite=quantite,
+    return QuoteLine(libelle=f"{libelle}: included in your {formule} contract", quantite=quantite,
                      prix_unitaire_ht=0.0, total_ht=0.0, source=f"contrat:{contrat_id}")
 
 
@@ -75,37 +75,37 @@ def _repair(d: BrevaneData, client: ClientRef, today: D.date, equipement_id: str
 
     lignes = []
     if "deplacement" in inclus:
-        lignes.append(_included("Déplacement", 1, formule, contrat_id))
+        lignes.append(_included("Call-out", 1, formule, contrat_id))
     else:
-        lignes.append(_line(f"Déplacement ({client.site})", 1, tarif["deplacement"], src_tarif))
+        lignes.append(_line(f"Call-out ({client.site})", 1, tarif["deplacement"], src_tarif))
 
     mins = max(float(heures or 0), 0) * 60
     billed_h = max(1, math.ceil(mins / 30) / 2)
     if "main_oeuvre" in inclus:
-        lignes.append(_included("Main d'œuvre", billed_h, formule, contrat_id))
+        lignes.append(_included("Labour", billed_h, formule, contrat_id))
     else:
         mo = labor(mins, tarif["horaire"])
-        lignes.append(QuoteLine(libelle="Main d'œuvre (par demi-heure entamée, 1 h minimum)", quantite=billed_h,
+        lignes.append(QuoteLine(libelle="Labour (per half hour started, 1 h minimum)", quantite=billed_h,
                                 prix_unitaire_ht=_r(tarif["horaire"]), total_ht=_r(mo), source=src_tarif))
 
     for ref, qty in collections.Counter(p.strip().upper() for p in pieces if p and p.strip()).items():
         part = d.cat.get(ref)
         if part is None:
-            raise ValueError(f"pièce inconnue au catalogue : {ref}")
+            raise ValueError(f"part not in the catalogue: {ref}")
         if "pieces" in inclus:
             lignes.append(_included(part["libelle"], qty, formule, contrat_id))
         else:
             lignes.append(_line(part["libelle"], qty, float(part["prix_vente_ht"]), f"catalogue:{ref}"))
 
     if e and formule:
-        note = f"Équipement {e['equipement_id']} ({e['type']}) couvert par le contrat {formule} {contrat_id}."
+        note = f"Equipment {e['equipement_id']} ({e['type']}) covered by the {formule} contract {contrat_id}."
     elif e:
-        note = f"Équipement {e['equipement_id']} ({e['type']}) hors contrat : tarif {client.site}."
+        note = f"Equipment {e['equipement_id']} ({e['type']}) not under contract: {client.site} rates."
     else:
-        note = (f"Équipement non identifié dans votre parc : tarif hors contrat {client.site}. "
-                "Précisez l'équipement, il est peut-être couvert par un contrat.")
+        note = (f"Equipment not identified in your fleet: {client.site} rates without contract. "
+                "Tell us which machine it is, it may be covered by a contract.")
     if not pieces:
-        note += " Pièces éventuelles en supplément, au prix du catalogue."
+        note += " Any parts extra, at catalogue price."
     return lignes, False, note
 
 
@@ -129,17 +129,17 @@ def _spend_outside_contract(d: BrevaneData, client: ClientRef, today: D.date) ->
 
 def _contract(d: BrevaneData, client: ClientRef, today: D.date, formule: str) -> tuple[list[QuoteLine], bool, str]:
     if formule not in CONTRAT_GRILLE:
-        raise ValueError(f"formule inconnue : {formule}")
+        raise ValueError(f"unknown plan: {formule}")
     base, per_eq = CONTRAT_GRILLE[formule]
     parc = equipments(d, client.id)
     src = f"grille:contrats-2026-{formule}"
-    lignes = [_line(f"Contrat de maintenance {formule} : forfait annuel", 1, base, src)]
+    lignes = [_line(f"{formule} maintenance contract: annual fee", 1, base, src)]
     if parc:
-        lignes.append(_line(f"Équipements de votre parc ({len(parc)})", len(parc), per_eq,
+        lignes.append(_line(f"Equipment in your fleet ({len(parc)})", len(parc), per_eq,
                             "parc:" + ",".join(e["equipement_id"] for e in parc)))
     spent, n = _spend_outside_contract(d, client, today)
-    note = (f"dépensé hors contrat sur 12 mois : {_eur(spent)} HT ({n} facture{'s' if n > 1 else ''} d'intervention). "
-            f"Prix annuel HT pour {len(parc)} équipement{'s' if len(parc) > 1 else ''} de votre parc.")
+    note = (f"spent without contract over 12 months: {_eur(spent)} excl. VAT ({n} service invoice{'s' if n != 1 else ''}). "
+            f"Annual price excl. VAT for {len(parc)} machine{'s' if len(parc) != 1 else ''} in your fleet.")
     return lignes, False, note
 
 
@@ -163,15 +163,16 @@ def _replacement(d: BrevaneData, client: ClientRef, today: D.date, equipement_id
         objet = OBJET_REMPLACEMENT_DEFAUT
         amounts = _accepted_amounts(d, objet, today)
     if not amounts:
-        raise ValueError("aucun devis accepté comparable pour estimer ce remplacement")
+        raise ValueError("no comparable accepted quote to estimate this replacement")
     med = _r(statistics.median(amounts))
-    libelle = f"Remplacement {e['type'].lower()} ({e['marque']} {e['modele']}, {e['equipement_id']})" if e else objet
-    lignes = [_line(libelle, 1, med, f"devis:{len(amounts)} devis acceptés « {objet} » (médiane)")]
-    note = f"estimation basée sur {len(amounts)} devis similaires acceptés («\u00a0{objet}\u00a0»)"
+    libelle = (f"Replacement: {e['type'].lower()} ({e['marque']} {e['modele']}, {e['equipement_id']})" if e
+               else "Equipment replacement")
+    lignes = [_line(libelle, 1, med, f"devis:{len(amounts)} accepted quotes \"{objet}\" (median)")]
+    note = f"estimate based on {len(amounts)} similar accepted quotes"
     if len(amounts) >= 4:
         q1, _, q3 = statistics.quantiles(amounts, n=4)
-        note += f", la moitié entre {_eur(_r(q1))} et {_eur(_r(q3))} HT"
-    note += ". Prix définitif après la visite avant devis, gratuite."
+        note += f", half of them between {_eur(_r(q1))} and {_eur(_r(q3))} excl. VAT"
+    note += ". Final price after the free pre-quote visit."
     return lignes, True, note
 
 
@@ -230,7 +231,7 @@ def _priority(devis_id: str) -> D.date | None:
     return day(x) if x else None
 
 
-TYPE_LABEL = {"reparation": "de réparation", "contrat": "de contrat de maintenance", "remplacement": "de remplacement"}
+TYPE_LABEL = {"reparation": "repair", "contrat": "maintenance contract", "remplacement": "replacement"}
 
 
 def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
@@ -242,15 +243,15 @@ def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
         limite = _priority(q.id)
         agent.append(Action(
             id=f"dev-{q.id}", file="devis", client=q.client,
-            titre=f"Valider le devis {TYPE_LABEL[q.type]} ({_eur(q.total_ht)} HT)",
+            titre=f"Approve the {TYPE_LABEL[q.type]} quote ({_eur(q.total_ht)} excl. VAT)",
             montant_eur=q.total_ht, echeance=limite or q.cree_le.date() + D.timedelta(days=DELAI_ENVOI_JOURS),
             sources={"devis": q.id, "page": f"/devis/{q.id}", "lignes": " ; ".join(line.source for line in q.lignes)},
-            raison=(f"Devis chiffré par l'agent le {q.cree_le:%d/%m/%Y} à la demande du client, "
-                    + (f"au-dessus du seuil d'envoi automatique ({_eur(config.QUOTE_AUTO_SEND_MAX_HT)} HT) : "
-                       "validation ADV avant envoi." if q.total_ht > config.QUOTE_AUTO_SEND_MAX_HT else
-                       "sous le seuil d'envoi automatique, mais l'e-mail au client n'a pas pu partir : "
-                       "à envoyer par l'ADV.")
-                    + (" Estimation." if q.estimation else "")),
+            raison=(f"Quote priced by the agent on {q.cree_le:%b %-d, %Y} at the customer's request, "
+                    + (f"above the automatic sending threshold ({_eur(config.QUOTE_AUTO_SEND_MAX_HT)} excl. VAT): "
+                       "sales admin approval before sending." if q.total_ht > config.QUOTE_AUTO_SEND_MAX_HT else
+                       "below the automatic sending threshold, but the e-mail to the customer could not be sent: "
+                       "sales admin to send it.")
+                    + (" Estimate." if q.estimation else "")),
         ))
     for r in d.devis:
         if r["statut"] != "a_envoyer":
@@ -264,14 +265,14 @@ def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
         sources = {"devis": r["devis_id"], "fichier": "commerce/devis.csv"}
         if r["intervention_liee"]:
             sources["intervention"] = r["intervention_liee"]
-        raison = (f"Demandé le {asked:%d/%m/%Y} ({'origine ' + r['origine'] if r['origine'] else 'demande'}), "
-                  f"pas encore envoyé : {waited} jour{'s' if waited > 1 else ''} d'attente. "
-                  "Acceptation 42 % si envoyé en 2 jours ou moins, 27 % au-delà de 14 jours.")
+        raison = (f"Requested on {asked:%b %-d, %Y} ({'source: ' + r['origine'] if r['origine'] else 'request'}), "
+                  f"not sent yet: waiting for {waited} day{'s' if waited > 1 else ''}. "
+                  "Accepted 42% of the time when sent within 2 days, 27% after 14 days.")
         if limite:
-            raison = f"Le client attend ce devis avant le {limite:%d/%m/%Y}. " + raison
+            raison = f"The customer expects this quote before {limite:%b %-d, %Y}. " + raison
         backlog.append(Action(
             id=f"dev-{r['devis_id']}", file="devis", client=client,
-            titre=f"Envoyer le devis « {r['objet']} »", montant_eur=_r(num(r["montant_ht"]) or 0.0),
+            titre=f"Send the quote \"{r['objet']}\"", montant_eur=_r(num(r["montant_ht"]) or 0.0),
             echeance=limite or asked + D.timedelta(days=DELAI_ENVOI_JOURS), sources=sources, raison=raison,
         ))
     backlog.sort(key=lambda a: (a.echeance, a.id))

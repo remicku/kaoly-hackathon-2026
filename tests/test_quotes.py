@@ -28,7 +28,7 @@ def test_contract_quote_uses_fleet_count(data):
 
 def test_replacement_is_flagged_estimate(data):
     q = price_quote(data, "CLI-10008", "remplacement", KB, "EQ-100040")
-    assert q.estimation and "devis similaires" in q.note
+    assert q.estimation and "similar accepted quotes" in q.note
 
 
 def test_vat(data):
@@ -41,21 +41,21 @@ def test_repair_lines_have_sources_and_included_label(data):
     q = price_quote(data, "CLI-10079", "reparation", KB, "EQ-100650", ["COMP-POL-100"], 1.0)
     assert all(line.source for line in q.lignes)
     included = [line for line in q.lignes if line.total_ht == 0]
-    assert included and all("inclus dans votre contrat Confort" in line.libelle for line in included)
+    assert included and all("included in your Confort contract" in line.libelle for line in included)
     assert any(line.source == "catalogue:COMP-POL-100" for line in q.lignes)
     assert q.client.id == "CLI-10079" and q.client.site == "Paris"
 
 
 def test_replacement_uses_equipment_type_objet(data):
     q = price_quote(data, "CLI-10008", "remplacement", KB, "EQ-100040")
-    assert "89 devis similaires" in q.note
+    assert "89 similar accepted quotes" in q.note
     assert q.total_ht == 7758.16
     assert q.statut == "a_valider"
 
 
 def test_contract_note_shows_spend_outside_contract(data):
     q = price_quote(data, "CLI-10008", "contrat", KB, formule="Confort")
-    assert "dépensé hors contrat sur 12 mois : 171,00 €" in q.note
+    assert "spent without contract over 12 months: €171.00" in q.note
 
 
 def test_small_quote_is_sent_large_is_held(data):

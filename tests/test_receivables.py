@@ -6,7 +6,7 @@ KB = date(2026, 11, 30)
 
 
 def test_kb_never_reminded(data):
-    acts = [a for a in collection_actions(data, KB) if a.raison.startswith("jamais relancée")]
+    acts = [a for a in collection_actions(data, KB) if a.raison.startswith("never reminded")]
     assert len(acts) == 966
     assert abs(sum(a.montant_eur for a in acts) - 800_434) / 800_434 < 0.01
 

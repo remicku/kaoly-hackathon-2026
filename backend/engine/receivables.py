@@ -20,10 +20,10 @@ except ImportError:  # A5 pas encore fusionné : aucune relance bloquée
 Step = Literal["courtois", "rappel", "appel", "mise_en_demeure"]
 
 STEP_LABELS: dict[str, str] = {
-    "courtois": "mail courtois",
-    "rappel": "rappel",
-    "appel": "appel",
-    "mise_en_demeure": "mise en demeure",
+    "courtois": "courteous e-mail",
+    "rappel": "reminder",
+    "appel": "phone call",
+    "mise_en_demeure": "formal notice",
 }
 
 
@@ -104,15 +104,12 @@ def dso(d: BrevaneData, today: D.date) -> float:
 
 # ---------------------------------------------------------------- file recouvrement
 def _raison(inv: dict, retard: int, step: str) -> str:
-    parts = ["jamais relancée" if inv["relances"] == 0 else
-             f"déjà relancée {inv['relances']} fois"]
-    parts.append(f"{retard} jours de retard")
-    palier = f"palier : {STEP_LABELS[step]}"
-    if step == "mise_en_demeure":
-        palier += " (validation humaine obligatoire)"
-    parts.append(palier)
+    parts = ["never reminded" if inv["relances"] == 0 else
+             f"already reminded {inv['relances']} time{'s' if inv['relances'] > 1 else ''}"]
+    parts.append(f"{retard} days overdue")
+    parts.append(f"stage: {STEP_LABELS[step]}")
     if inv["chaine"]:
-        parts.append(f"chaîne {inv['chaine']} : passer par le siège, sans menace")
+        parts.append(f"chain {inv['chaine']}: go through head office, no threats")
     return " · ".join(parts)
 
 
@@ -131,7 +128,7 @@ def collection_actions(d: BrevaneData, today: D.date) -> list[Action]:
             id=f"rec-{inv['numero']}",
             file="recouvrement",
             client=client,
-            titre=f"Relancer la facture {inv['numero']} ({STEP_LABELS[step]})",
+            titre=f"Chase invoice {inv['numero']} ({STEP_LABELS[step]})",
             montant_eur=round(inv["ttc"], 2),
             echeance=inv["echeance"],
             sources={"facture": inv["numero"]},

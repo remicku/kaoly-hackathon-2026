@@ -19,7 +19,7 @@ def test_every_invoice_matches_the_queue_amount(data):
 
 def test_included_lines_are_zero_and_named(data):
     acts = billing_actions(data, KB)
-    confort = next(a for a in acts if a.raison.startswith("Confort"))
+    confort = next(a for a in acts if a.raison.startswith("Confort plan"))
     f = build_invoice(data, confort.sources["intervention"], KB)
     inclus = [l for l in f.lignes if l.total_ht == 0]
     assert inclus and all("contrat Confort" in l.libelle for l in inclus)

@@ -54,7 +54,7 @@ def test_human_queue_is_empty_when_automatic(client):
 def test_switch_off_brings_reminders_back_to_the_queue(client, monkeypatch):
     monkeypatch.setenv("RELANCE_AUTO", "0")
     acts = client.get("/api/actions?file=recouvrement&limit=500").json()
-    assert any("mise en demeure" not in a["raison"] for a in acts)
+    assert any("formal notice" not in a["raison"] for a in acts)
     assert next(x for x in client.get("/api/queues").json() if x["file"] == "recouvrement")["auto"] == 0
 
 

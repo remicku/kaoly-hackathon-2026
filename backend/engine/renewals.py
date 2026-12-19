@@ -58,18 +58,18 @@ def renewal_actions(d: BrevaneData, today: D.date, within_days: int = 90) -> lis
         upgrade = c["formule"] == "Essentiel" and n >= UPGRADE_MIN_BREAKDOWNS
 
         envoi = echeance - D.timedelta(days=SEND_BEFORE_DAYS)
-        raison = f"à envoyer avant le {envoi:%d/%m/%Y}"
+        raison = f"send before {envoi:%b %-d, %Y}"
         if envoi < today:
-            raison += " (date dépassée : à envoyer dès aujourd'hui)"
-        raison += f" · échéance le {echeance:%d/%m/%Y}"
+            raison += " (date passed: send today)"
+        raison += f" · expires on {echeance:%b %-d, %Y}"
         if upgrade:
-            raison += (f" · formule recommandée : Confort ({n} dépannages en 12 mois : "
-                       "main d'œuvre facturée en Essentiel, incluse en Confort)")
+            raison += (f" · recommended plan: Confort ({n} breakdown calls in 12 months: "
+                       "labour billed under Essentiel, included under Confort)")
         else:
-            raison += f" · formule {c['formule']} reconduite ({n} dépannage{'s' if n > 1 else ''} en 12 mois)"
+            raison += f" · {c['formule']} plan renewed ({n} breakdown call{'s' if n != 1 else ''} in 12 months)"
 
-        titre = f"Renouvellement du contrat {c['contrat_id']} ({c['formule']}"
-        titre += " → Confort recommandé)" if upgrade else ")"
+        titre = f"Renew contract {c['contrat_id']} ({c['formule']}"
+        titre += " → Confort recommended)" if upgrade else ")"
         out.append(Action(
             id=f"ren-{c['contrat_id']}",
             file="renouvellements",

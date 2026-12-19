@@ -18,35 +18,35 @@ from backend.models import Action, ClientRef
 DELAI = D.timedelta(days=42)   # limite des 6 semaines
 
 _KIND = {"DEP": "depannage", "RETOUR": "revisite", "CTRL": "controle_etancheite", "ABSENT": "absent"}
-_TITRE = {"depannage": "le dépannage", "revisite": "la revisite",
-          "controle_etancheite": "le contrôle d'étanchéité", "absent": "le déplacement (client absent)"}
+_TITRE = {"depannage": "breakdown call", "revisite": "return visit",
+          "controle_etancheite": "leak check", "absent": "call-out (customer absent)"}
 
 # (taux horaire, déplacement, forfait contrôle, forfait client absent) par site
 _GRILLE = {"Paris": (92, 79, 145, 79), "Lyon": (86, 69, 135, 69)}
 
 
 def _eur(x: float) -> str:
-    return f"{x:,.2f} €".replace(",", " ").replace(".", ",")
+    return f"€{x:,.2f}"
 
 
 def _raison(site: str, kind: str, formule: str | None, mins: int, parts: float, montant: float) -> str:
     """Explique le montant attendu par la formule appliquée (mêmes règles que expected_idf/ly)."""
     rate, travel, ctrl, absent = _GRILLE[site]
     k = _KIND.get(kind, kind)
-    main = f"main d'œuvre {_eur(labor(mins, rate))} ({mins} min sur site, par demi-heure entamée, 1 h minimum)"
-    pieces = f" + pièces {_eur(parts)}" if parts else ""
+    main = f"labour {_eur(labor(mins, rate))} ({mins} min on site, per half hour started, 1 h minimum)"
+    pieces = f" + parts {_eur(parts)}" if parts else ""
     if k == "controle_etancheite":
-        detail = f"forfait contrôle d'étanchéité {_eur(ctrl)}"
+        detail = f"leak check flat fee {_eur(ctrl)}"
     elif k == "absent":
-        detail = f"forfait déplacement client absent {_eur(absent)}"
+        detail = f"call-out fee, customer absent {_eur(absent)}"
     elif formule is None:
-        detail = (f"déplacement {_eur(travel)} + " if k == "depannage" else "") + main + pieces
+        detail = (f"call-out {_eur(travel)} + " if k == "depannage" else "") + main + pieces
     elif formule == "Essentiel" and k == "depannage":
-        detail = f"déplacement inclus, {main}{pieces}"
+        detail = f"call-out included, {main}{pieces}"
     else:
-        detail = f"pièces seules ({_eur(parts)})"
-    prefix = formule or "Hors contrat (aucun contrat valide à la date du passage)"
-    return f"{prefix} : {detail}. Montant attendu {_eur(montant)} HT."
+        detail = f"parts only ({_eur(parts)})"
+    prefix = f"{formule} plan" if formule else "No contract (no valid contract on the visit date)"
+    return f"{prefix}: {detail}. Expected amount {_eur(montant)} excl. VAT."
 
 
 def billing_actions(d: BrevaneData, today: D.date) -> list[Action]:
@@ -134,13 +134,13 @@ def billing_actions(d: BrevaneData, today: D.date) -> list[Action]:
 
 def _action(ref: str, site: str, client: ClientRef, kind: str, when: D.date, formule: str | None,
             mins: int, parts: float, montant: float) -> Action:
-    preuve = ("Aucune facture Sage pour cette intervention." if site == "Paris" else
-              "Aucune facture EBP liée à ce bon, ni rapprochable par client et date.")
+    preuve = ("No Sage invoice for this visit." if site == "Paris" else
+              "No EBP invoice linked to this job sheet, nor matchable by customer and date.")
     return Action(
         id=f"fac-{ref}",
         file="factures",
         client=client,
-        titre=f"Facturer {_TITRE[_KIND.get(kind, kind)]} du {when:%d/%m/%Y} ({ref})",
+        titre=f"Invoice the {_TITRE[_KIND.get(kind, kind)]} of {when:%b %-d, %Y} ({ref})",
         montant_eur=round(montant, 2),
         echeance=when + DELAI,
         sources={"intervention": ref},

@@ -89,7 +89,7 @@ async def test_small_quote_not_delivered_goes_to_adv_instead_of_claiming_sent(da
     assert out["envoi"]["livre"] is False and out["envoi"]["erreur"]
     assert out["devis"]["statut"] == "a_valider" and quotes.get_quote(qid).statut == "a_valider"
     action, = [a for a in quotes.quote_actions(data, date(2026, 12, 1)) if a.sources.get("devis") == qid]
-    assert "au-dessus" not in action.raison and "n'a pas pu partir" in action.raison
+    assert "above" not in action.raison and "could not be sent" in action.raison
 
 
 async def test_large_quote_waits_for_adv_and_sends_nothing(data, isolated_stores, monkeypatch):

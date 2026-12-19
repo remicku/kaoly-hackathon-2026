@@ -32,7 +32,7 @@ def test_actions_have_sources(client):
 
 
 def test_formal_notice_needs_human(client):
-    a = next(x for x in client.get("/api/actions?file=recouvrement&limit=500").json() if "mise en demeure" in x["raison"])
+    a = next(x for x in client.get("/api/actions?file=recouvrement&limit=500").json() if "formal notice" in x["raison"])
     assert client.post(f"/api/actions/{a['id']}/send", json={}).status_code == 409
 
 
@@ -72,7 +72,7 @@ def test_draft_with_invented_amount_is_blocked(client, monkeypatch):
 
 
 def test_formal_notice_draft_may_cite_the_40_eur_indemnity(client, monkeypatch):
-    a = _first(client, "recouvrement", lambda x: "mise en demeure" in x["raison"])
+    a = _first(client, "recouvrement", lambda x: "formal notice" in x["raison"])
 
     async def fake(system, contexte, max_tokens=2000):
         assert "€40.00" in contexte and "L441-10" in system
@@ -101,7 +101,7 @@ def test_undelivered_send_is_not_marked_sent(client, monkeypatch):
 
 
 def test_formal_notice_with_a_name_is_sent(client, smtp_ok):
-    a = _first(client, "recouvrement", lambda x: "mise en demeure" in x["raison"])
+    a = _first(client, "recouvrement", lambda x: "formal notice" in x["raison"])
     r = client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Mise en demeure\n\nBonjour.",
                                                           "valide_par": "Mme Martin"})
     assert r.status_code == 200 and r.json()["livre"] is True
