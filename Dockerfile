@@ -1,4 +1,4 @@
-# Brévane 2.0 : un seul conteneur (FastAPI sert l'API et le build React). Hugging Face Spaces, port 7860.
+# Brévane 2.0 : un seul conteneur (FastAPI sert l'API et le build React). Railway ($PORT) ou Hugging Face (7860).
 
 # --- 1. Front : build Vite
 FROM node:24-slim AS front
@@ -21,4 +21,5 @@ COPY data/ data/
 COPY --from=front /app/frontend/dist frontend/dist
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 7860
-CMD ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "7860"]
+# Port : $PORT si l'hébergeur le fournit (Railway), sinon 7860 (Hugging Face).
+CMD ["sh", "-c", "exec uvicorn backend.app:app --host 0.0.0.0 --port ${PORT:-7860}"]
