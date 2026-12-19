@@ -1,0 +1,45 @@
+{
+  "title": "Brévane 2.0 — demo voice-over (< 2 min)",
+  "scenes": [
+    {
+      "id": "01_hook",
+      "on_screen": "Title cards over the data: 'Court safeguard since Oct 14', '1 call in 7 never picked up', '966 invoices never reminded — €800,434'",
+      "text": "Brévane repairs commercial refrigeration and kitchens for restaurants in Paris and Lyon. Since October, it has been under court safeguard, and the administrator denied the two hires it asked for. One call in seven is never picked up. Nine hundred sixty-six overdue invoices, eight hundred thousand euros, were never even reminded."
+    },
+    {
+      "id": "02_promise",
+      "on_screen": "Quote card from the president's interview, then the live URL in the browser bar, app opening on Call-backs",
+      "text": "Its president told us: if AI can do the work of the two people I can't recruit, I'll sign tomorrow. So we built Brévane 2.0, live, on the real data. The AI understands and writes; every amount, date and contract comes from a rules engine."
+    },
+    {
+      "id": "03_phone",
+      "on_screen": "Overlay: 'Call the AI from any phone: +1 (628) 239-9340' → 'Or one click in the app' over the green phone button → call reporting a breakdown → hang up → new card in Call-backs (repair request, priority, deadline, transcript)",
+      "text": "When every advisor is busy, the AI answers the overflow line: from a real phone, at the number on screen, or with the call button built into the app. A restaurant reports a breakdown. The AI finds the machine, checks the contract, gives the guaranteed deadline and the price, and leaves the advisor a call-back card."
+    },
+    {
+      "id": "04_inbox",
+      "on_screen": "Inbox → first e-mail → Prepare reply → draft (slot + missing part) → Send; flash of the Customer file",
+      "text": "An e-mail asks when the technician is coming. One click drafts the reply from the customer file: Friday afternoon, and the part hasn't arrived yet. The employee rereads it, and sends."
+    },
+    {
+      "id": "05_morning",
+      "on_screen": "Invoices to issue (305) → invoice page → Renewals 'Sent automatically' panel → Quotes to send 'Approve and send'",
+      "text": "Every morning, the engine builds the work queues, like three hundred and five invoices to issue before the six-week limit. Payment reminders and renewal offers go out on their own, from fixed templates. A quote priced by the AI waits for a person to approve it."
+    },
+    {
+      "id": "06_sees",
+      "on_screen": "Planning → 'Only visits that need attention' → a visit whose part is not in stock; then Checks & warranties (3,818 machines, €507k)",
+      "text": "And the engine sees what nobody had time to see. This week, forty-three visits need attention: a part still in the warehouse, or not in stock at all. And three thousand eight hundred machines are due a leak check: over five hundred thousand euros of billable work."
+    },
+    {
+      "id": "07_impact",
+      "on_screen": "Morning brief → 'What people say vs what the data shows' (DSO 50 vs 73) → value card: '€1M+ cash freed · ~€0.5M/year · $2,500/month'",
+      "text": "The CFO believes customers pay in fifty days. The data says seventy-three. Bringing that back to fifty frees over a million euros of cash, plus around half a million a year no longer lost. Our price: two thousand five hundred dollars a month. The first invoice queue alone pays for two years of it."
+    },
+    {
+      "id": "08_close",
+      "on_screen": "AI orchestration chart, then logo + live URL",
+      "text": "Built in one day by two people and a team of Claude Code agents, with every figure tested against the raw data. Brévane couldn't hire. So we gave its office a second pair of hands."
+    }
+  ]
+}
