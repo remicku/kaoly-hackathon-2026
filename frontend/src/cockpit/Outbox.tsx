@@ -36,7 +36,7 @@ function Detail({ m }: { m: OutboxMessage }) {
                 <td>{m.destinataire_prevu}</td>
               </tr>
               <tr>
-                <th scope="row">Test address</th>
+                <th scope="row">Delivered to</th>
                 <td>{m.destinataire_demo}</td>
               </tr>
             </tbody>

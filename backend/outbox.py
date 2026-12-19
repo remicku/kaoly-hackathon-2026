@@ -6,6 +6,9 @@ EMAIL_FROM : expéditeur (« Nom <adresse> » ou adresse) ; obligatoire pour Bre
 facultatif pour Resend (défaut : onboarding@resend.dev, qui n'écrit qu'à l'adresse du compte Resend).
 WhatsApp via Twilio.
 Un canal non configuré ou un envoi en échec donne livre=False avec l'erreur : jamais de faux succès.
+DEMO_EMAIL_AFFICHEE (facultatif, pour un déploiement public) : ce que l'interface montre à la place de DEMO_EMAIL,
+y compris dans un message d'erreur qui la citerait ; l'adresse réelle ne sort alors jamais du serveur. Vide (en
+local) : l'interface montre l'adresse réelle, celle de la personne qui teste.
 EMAIL_MAX_JOUR (défaut 50) plafonne les e-mails réellement partis par jour, sous le quota gratuit de Resend
 (100 par jour) : au-delà, l'envoi est refusé ici, sans appel à l'API.
 La config est lue au moment de l'appel (les tests la remplacent à la volée).
@@ -27,6 +30,17 @@ from backend.models import OutboxMessage
 
 OUTBOX: list[OutboxMessage] = []
 _SEQ = itertools.count(1)
+
+
+def masquer(m: OutboxMessage) -> OutboxMessage:
+    """Remplace l'adresse démo réelle par DEMO_EMAIL_AFFICHEE si elle est définie, aussi dans l'erreur (historique
+    déjà enregistré compris)."""
+    libelle = os.environ.get("DEMO_EMAIL_AFFICHEE", "").strip() if m.canal == "email" else ""
+    reel = m.destinataire_demo
+    if libelle and reel and reel != libelle:
+        m.destinataire_demo = libelle
+        m.erreur = m.erreur.replace(reel, libelle) if m.erreur else m.erreur
+    return m
 
 
 class CanalNonConfigure(Exception):
@@ -142,9 +156,9 @@ async def send(canal: Literal["email", "whatsapp"], destinataire_prevu: str, obj
             erreur = str(e)
         except Exception as e:  # réseau, authentification, refus du serveur : on garde la trace, sans faux succès
             erreur = f"sending failed: {e or type(e).__name__}"
-    msg = OutboxMessage(
+    msg = masquer(OutboxMessage(
         id=f"MSG-{next(_SEQ):04d}", canal=canal, destinataire_prevu=destinataire_prevu, destinataire_demo=demo,
         objet=objet, corps=corps, action_id=action_id, envoye_le=datetime.now(), livre=livre, erreur=erreur, auto=auto,
-    )
+    ))
     OUTBOX.append(msg)
     return msg

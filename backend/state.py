@@ -62,7 +62,7 @@ def load() -> None:
     try:
         s = json.loads(p.read_text(encoding="utf-8"))
         callbacks.RAPPELS.update({k: Rappel.model_validate(v) for k, v in s.get("rappels", {}).items()})
-        outbox.OUTBOX.extend(OutboxMessage.model_validate(m) for m in s.get("outbox", []))
+        outbox.OUTBOX.extend(outbox.masquer(OutboxMessage.model_validate(m)) for m in s.get("outbox", []))
         quotes.QUOTES.update({k: Quote.model_validate(v) for k, v in s.get("quotes", {}).items()})
         tools.TICKETS.update(s.get("tickets", {}))
         service.REQUESTS.update(s.get("requests", {}))
@@ -74,7 +74,8 @@ def load() -> None:
         outbox._SEQ = _next_after((m.id for m in outbox.OUTBOX), "MSG-")
         tools._TICKET_SEQ = _next_after(tools.TICKETS.keys(), "TCK-")
         service._REQ_SEQ = _next_after(service.REQUESTS.keys(), "-")
-        _LAST[0] = json.dumps(_snapshot(), sort_keys=True, default=str)
+        _LAST[0] = json.dumps(s, sort_keys=True, default=str)  # ce qui est sur le disque : un historique masqué au
+        # chargement (outbox.masquer) est donc réécrit au prochain autosave, sans l'adresse démo
         log.info("state: loaded %d call-backs, %d messages, %d quotes from %s",
                  len(callbacks.RAPPELS), len(outbox.OUTBOX), len(quotes.QUOTES), p)
     except Exception:

@@ -82,3 +82,14 @@ async def test_daily_email_cap_refuses_without_calling_the_api(monkeypatch):
     m = await outbox.send("email", "b@x.fr", "2", "corps")
     assert not m.livre and "EMAIL_MAX_JOUR" in m.erreur and len(sent) == 1
 
+
+async def test_public_deployment_hides_the_demo_address(monkeypatch):
+    from backend import outbox
+
+    monkeypatch.setattr(outbox, "OUTBOX", [])
+    monkeypatch.setenv("DEMO_EMAIL_AFFICHEE", "the demo inbox")
+    monkeypatch.setattr(config, "DEMO_EMAIL", "moi@perso.fr")
+    monkeypatch.setattr(outbox, "_send_email", lambda to, subject, body: (_ for _ in ()).throw(
+        RuntimeError(f"Resend refused the e-mail (HTTP 403): you can only send to {to}")))
+    m = await outbox.send("email", "client@resto.fr", "Objet", "Corps")
+    assert not m.livre and "the demo inbox" in m.erreur and "moi@perso.fr" not in m.model_dump_json()

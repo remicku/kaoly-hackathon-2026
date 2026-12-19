@@ -49,6 +49,20 @@ def test_round_trip_and_counters(stores):
     assert next(callbacks._SEQ) == 8 and next(outbox._SEQ) == 13 and next(tools._TICKET_SEQ) == 4
 
 
+def test_saved_history_loses_the_demo_address(stores, monkeypatch):
+    outbox.OUTBOX.append(OutboxMessage(id="MSG-0001", canal="email", destinataire_prevu="a@b.fr",
+                                       destinataire_demo="moi@perso.fr", objet="o", corps="c", action_id=None,
+                                       envoye_le=datetime(2026, 12, 1, 9), livre=False,
+                                       erreur="Resend refused: only to moi@perso.fr"))
+    state.save(force=True)  # historique écrit avant le masquage
+    _clear()
+    monkeypatch.setenv("DEMO_EMAIL_AFFICHEE", "the demo inbox")
+    state.load()
+    assert outbox.OUTBOX[0].destinataire_demo == "the demo inbox" and "moi@perso.fr" not in outbox.OUTBOX[0].erreur
+    assert state.save() is True and state.save() is False  # réécrit une fois, sans l'adresse
+    assert "moi@perso.fr" not in (stores / state.FILENAME).read_text(encoding="utf-8")
+
+
 def test_disabled_without_state_dir(monkeypatch, tmp_path):
     monkeypatch.delenv("STATE_DIR", raising=False)
     assert state.save(force=True) is False
