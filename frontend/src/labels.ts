@@ -20,12 +20,23 @@ export const TOOL_LABELS: Record<string, string> = {
   creer_demande: "Création d'une demande",
   statut_controle_fluides: "Contrôle d'étanchéité",
   ouvrir_ticket: 'Transmission à un conseiller',
+  chercher_pieces: 'Recherche dans le catalogue',
   creer_devis: 'Création du devis',
   statut_devis: 'Suivi du devis',
   relancer_devis_interne: 'Relance interne du devis',
   envoyer_facture: 'Envoi de la facture',
   signaler_paiement: 'Paiement signalé',
   signaler_contestation: 'Contestation enregistrée',
+  // Pas un outil : réponse retenue par le contrôle des montants (backend/agent/agent.py).
+  garde_fou: 'Garde-fou des montants',
+}
+
+// Statut d'un devis vu par le client (carte devis de la page client) : « À valider » lui laisserait croire
+// que c'est à lui de valider.
+export const CLIENT_QUOTE_LABELS: Record<string, string> = {
+  a_valider: 'En validation chez Brévane',
+  envoye: 'Envoyé par e-mail',
+  accepte: 'Accepté',
 }
 
 export const LABELS: Record<string, string> = {

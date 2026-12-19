@@ -77,6 +77,7 @@ class AgentRequest(BaseModel):
     message: str
     client_id: str | None = None
     canal: Literal["web", "whatsapp", "email"] = "web"
+    telephone: str | None = None  # numéro de l'appelant quand il est connu (WhatsApp)
 
 
 class AgentReply(BaseModel):

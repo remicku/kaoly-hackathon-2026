@@ -56,3 +56,60 @@ def _open_invoice(data, client_id):
     from backend.engine.service import account_status
 
     return account_status(data, client_id, date(2026, 12, 1))["factures_ouvertes"][0]["numero"]
+
+
+# --- creer_devis branché sur le vrai moteur de devis (B4) et la vraie outbox (B1) ---
+
+import pytest
+
+from backend import config, outbox
+from backend.agent.tools import creer_devis
+from backend.engine import quotes
+
+
+@pytest.fixture
+def isolated_stores(monkeypatch):
+    """Devis et messages créés par le test ne fuient pas dans la file ADV ni l'historique des autres tests."""
+    monkeypatch.setattr(quotes, "QUOTES", {})
+    monkeypatch.setattr(outbox, "OUTBOX", [])
+    sent = []
+    monkeypatch.setattr(outbox, "_send_email", lambda to, subject, body: sent.append((to, subject, body)))
+    return sent
+
+
+async def test_small_quote_is_emailed_with_acceptance_link(data, isolated_stores, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    out = json.loads(await creer_devis(client_id="CLI-10008", type="reparation", equipement_id="EQ-100045",
+                                       pieces="CONDO-UNI-142", heures=1.0))
+    expected = quotes.price_quote(data, "CLI-10008", "reparation", date(2026, 12, 1), "EQ-100045",
+                                  ["CONDO-UNI-142"], 1.0)
+    qid = out["devis"]["id"]
+    assert out["devis"]["total_ht"] == expected.total_ht <= config.QUOTE_AUTO_SEND_MAX_HT
+    assert out["devis"]["statut"] == "envoye" and quotes.get_quote(qid).statut == "envoye"
+    assert out["envoi"]["livre"] is True and out["lien"] == f"/devis/{qid}"
+    (to, _subject, body), = isolated_stores
+    assert to == "demo@example.org" and f"/devis/{qid}" in body
+
+
+async def test_small_quote_not_delivered_goes_to_adv_instead_of_claiming_sent(data, isolated_stores, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_EMAIL", "")  # canal e-mail non configuré
+    out = json.loads(await creer_devis(client_id="CLI-10008", type="reparation", equipement_id="EQ-100045",
+                                       pieces="CONDO-UNI-142", heures=1.0))
+    qid = out["devis"]["id"]
+    assert out["envoi"]["livre"] is False and out["envoi"]["erreur"]
+    assert out["devis"]["statut"] == "a_valider" and quotes.get_quote(qid).statut == "a_valider"
+    action, = [a for a in quotes.quote_actions(data, date(2026, 12, 1)) if a.sources.get("devis") == qid]
+    assert "au-dessus" not in action.raison and "n'a pas pu partir" in action.raison
+
+
+async def test_large_quote_waits_for_adv_and_sends_nothing(data, isolated_stores, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    out = json.loads(await creer_devis(client_id="CLI-10008", type="reparation", equipement_id="EQ-100045",
+                                       pieces="COMP-KAL-142", heures=3.0))
+    assert out["devis"]["total_ht"] > config.QUOTE_AUTO_SEND_MAX_HT
+    assert out["devis"]["statut"] == "a_valider" and out["envoi"] is None and not isolated_stores
+
+
+async def test_quote_engine_refusal_is_reported_not_raised(data, isolated_stores):
+    out = json.loads(await creer_devis(client_id="CLI-10008", type="contrat", formule="Gold"))
+    assert "Gold" in out["erreur"] and not quotes.QUOTES

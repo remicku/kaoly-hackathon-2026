@@ -82,6 +82,7 @@ export interface AgentRequest {
   message: string
   client_id?: string | null
   canal?: CanalAgent
+  telephone?: string | null
 }
 
 export interface AgentReply {

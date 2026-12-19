@@ -245,8 +245,11 @@ def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
             titre=f"Valider le devis {TYPE_LABEL[q.type]} ({_eur(q.total_ht)} HT)",
             montant_eur=q.total_ht, echeance=limite or q.cree_le.date() + D.timedelta(days=DELAI_ENVOI_JOURS),
             sources={"devis": q.id, "page": f"/devis/{q.id}", "lignes": " ; ".join(line.source for line in q.lignes)},
-            raison=(f"Devis chiffré par l'agent le {q.cree_le:%d/%m/%Y} à la demande du client, au-dessus du seuil "
-                    f"d'envoi automatique ({_eur(config.QUOTE_AUTO_SEND_MAX_HT)} HT) : validation ADV avant envoi."
+            raison=(f"Devis chiffré par l'agent le {q.cree_le:%d/%m/%Y} à la demande du client, "
+                    + (f"au-dessus du seuil d'envoi automatique ({_eur(config.QUOTE_AUTO_SEND_MAX_HT)} HT) : "
+                       "validation ADV avant envoi." if q.total_ht > config.QUOTE_AUTO_SEND_MAX_HT else
+                       "sous le seuil d'envoi automatique, mais l'e-mail au client n'a pas pu partir : "
+                       "à envoyer par l'ADV.")
                     + (" Estimation." if q.estimation else "")),
         ))
     for r in d.devis:
