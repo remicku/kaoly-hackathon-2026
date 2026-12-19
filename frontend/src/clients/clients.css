@@ -1,0 +1,157 @@
+/* Fiche client. Jetons partagés dans index.css ; préfixe cl-. */
+
+.cl-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+.cl-search {
+  display: grid;
+  gap: var(--s2);
+  max-width: 40rem;
+}
+
+.cl-search label {
+  font-weight: 700;
+}
+
+.cl-input {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--givre);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--acier);
+  font: 1.05rem var(--f-body);
+}
+
+.cl-results {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--givre);
+  border-radius: var(--r);
+  background: var(--surface);
+  list-style: none;
+}
+
+.cl-results li + li {
+  border-top: 1px solid var(--givre);
+}
+
+.cl-pad {
+  padding: var(--s3) var(--s4);
+}
+
+.cl-result {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--acier);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cl-result:hover {
+  background: var(--glace);
+}
+
+.cl-result-active {
+  border-left-color: var(--froid);
+  background: #e3eef3;
+}
+
+.cl-fiche {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1px solid var(--givre);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+}
+
+.cl-tete {
+  display: grid;
+  gap: var(--s1);
+  overflow-wrap: anywhere;
+}
+
+.cl-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin-top: var(--s1);
+}
+
+.cl-grille {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+}
+
+.cl-bloc {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  padding: var(--s4);
+  border: 1px solid var(--givre);
+  border-radius: var(--r);
+  background: #fbfcfd;
+}
+
+.cl-bloc h3 {
+  font-size: 1.05rem;
+}
+
+.cl-bloc h4 {
+  margin: var(--s2) 0 0;
+  font-size: 0.95rem;
+}
+
+.cl-liste {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.95rem;
+}
+
+.cl-liste .tag {
+  margin-left: var(--s2);
+}
+
+.cl-retard {
+  color: var(--alerte);
+  font-weight: 600;
+}
+
+.cl-alerte {
+  padding: var(--s2) var(--s3);
+  border-left: 4px solid var(--etiquette);
+  border-radius: var(--r);
+  background: var(--attente-fond);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .cl-grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .cl-fiche {
+    padding: var(--s4);
+  }
+}

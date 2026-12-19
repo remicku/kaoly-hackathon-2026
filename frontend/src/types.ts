@@ -135,3 +135,56 @@ export interface Rappel {
   ticket: string | null
   statut: 'en_cours' | 'a_rappeler' | 'traite'
 }
+
+// Fiche client (GET /api/clients/search, GET /api/clients/{id})
+export interface ClientResume extends ClientRef {
+  ville: string | null
+}
+
+export interface ClientSheet {
+  client: ClientResume
+  contrats: {
+    contrat_id: string
+    formule: Formule
+    statut: string
+    reconduction: string
+    date_debut: string | null
+    date_fin: string | null
+    prix_annuel_ht: number | null
+    nb_equipements: number
+  }[]
+  equipements: {
+    equipement_id: string
+    type: string
+    marque: string
+    modele: string
+    mise_en_service: string
+    contrat_id: string | null
+    localisation: string | null
+  }[]
+  interventions_a_venir: {
+    planif_id: string
+    date: string
+    creneau: string
+    type: string
+    statut: string
+    piece_libelle: string | null
+    technicien_prenom: string | null
+  }[]
+  interventions_recentes: {
+    reference: string
+    date: string
+    type: string
+    statut: string
+    resultat: string | null
+    compte_rendu: string | null
+  }[]
+  compte: {
+    factures_ouvertes: { numero: string; date: string; echeance: string; ttc: number; jours_retard: number; relances: number }[]
+    total_du: number
+    devis: { devis_id: string; objet: string; montant_ht: number; statut: string; date_demande: string }[]
+  }
+  controles_fluides: { equipement_id: string; statut: string; teq_co2: number | null }[]
+  actions_en_cours: { id: string; file: FileAction; titre: string; montant_eur: number; echeance: string | null }[]
+  rappels: { id: string; debut: string; motif: string | null; statut: string }[]
+}
