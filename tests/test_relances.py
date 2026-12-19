@@ -34,15 +34,15 @@ def test_message_uses_engine_figures_only(palier):
     objet, corps = relances.message(a)
     assert a.sources["facture"] in objet and a.sources["facture"] in corps
     assert cockpit._eur(a.montant_eur) in corps and cockpit._date(a.echeance) in corps
-    assert "L441-10" not in corps and "indemnité" not in corps  # mentions réservées à la mise en demeure
-    assert corps.startswith("Bonjour,") and corps.endswith("Brévane")
+    assert "L441-10" not in corps and "recovery fee" not in corps  # mentions réservées à la mise en demeure
+    assert corps.startswith("Hello,") and corps.endswith("Brévane")
 
 
 def test_formal_notice_is_automatic_with_legal_mentions():
     a = _par_palier("mise_en_demeure")
     objet, corps = relances.message(a)
-    assert objet.startswith("Mise en demeure") and "8 jours" in corps
-    assert "40,00 €" in corps and "L441-10" in corps and cockpit._eur(a.montant_eur) in corps
+    assert objet.startswith("Formal notice") and "8 days" in corps
+    assert "€40.00" in corps and "L441-10" in corps and cockpit._eur(a.montant_eur) in corps
 
 
 def test_human_queue_is_empty_when_automatic(client):

@@ -31,7 +31,8 @@ INDISPONIBLE_MSG = ("Our assistant is briefly unavailable. I'm passing your requ
 
 _AMOUNT_IN_REPLY = re.compile(
     r"€\s?(\d[\d,.]*\d|\d)|(\d[\d \u00a0\u202f.,]*?)\s?(?:€|(?i:euros?|eur)\b)")
-_NUM_IN_SOURCE = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
+_NUM_IN_SOURCE = re.compile(
+    r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
 
 
 def _parse_amount(raw: str) -> float | None:

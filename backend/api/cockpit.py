@@ -64,7 +64,7 @@ def _find(action_id: str) -> Action:
     file = PREFIX.get(action_id.split("-", 1)[0])
     a = next((x for x in _queue(file) if x.id == action_id), None) if file else None
     if a is None:
-        raise HTTPException(404, "Action introuvable (déjà traitée ou retirée de la file).")
+        raise HTTPException(404, "Action not found (already handled or removed from the queue).")
     return a
 
 
@@ -104,7 +104,7 @@ def part_seule(a: Action) -> bool:
 def list_actions(file: str, limit: int = 50, statut: str = "a_faire") -> list[Action]:
     """Une file, dans l'ordre du moteur. statut=a_faire (défaut), envoye, ignore, ou tout."""
     if file not in FILES:
-        raise HTTPException(400, f"File inconnue : {file}. Files : {', '.join(FILES)}.")
+        raise HTTPException(400, f"Unknown queue: {file}. Queues: {', '.join(FILES)}.")
     acts = _queue(file)
     if statut != "tout":
         acts = [a for a in acts if a.statut == statut]
@@ -137,49 +137,49 @@ def action_rules(action_id: str) -> dict:
 
 _TON = {
     "recouvrement": (
-        "Relance de paiement. Ton selon le palier : « courtois » = simple rappel aimable ; « rappel » = ferme et "
-        "poli ; « appel » = propose un échange téléphonique pour régler la situation ; « mise en demeure » = formel, "
-        "demande le paiement sous 8 jours et rappelle l'indemnité forfaitaire de recouvrement de 40 € et les "
-        "pénalités de retard prévues à l'article L441-10 du Code de commerce. Ne cite l'indemnité et l'article "
-        "L441-10 QU'AU PALIER mise en demeure. Si le client fait partie d'une chaîne, reste cordial, sans menace, "
-        "et propose de passer par le siège."),
+        "Payment reminder. Tone by stage: \"courteous\" = simple friendly reminder; \"reminder\" = firm and "
+        "polite; \"call\" = offer a phone conversation to settle the matter; \"formal notice\" = formal, "
+        "asks for payment within 8 days and recalls the fixed recovery fee of €40 and the late-payment penalties "
+        "under article L441-10 of the French Commercial Code. Mention the fee and article L441-10 ONLY AT THE "
+        "formal notice stage. If the customer belongs to a chain, stay cordial, no threats, and offer to go "
+        "through head office."),
     "renouvellements": (
-        "Proposition de renouvellement du contrat de maintenance avant son échéance : remercie le client, rappelle "
-        "la formule et le prix annuel, la date d'échéance, et la formule recommandée si elle diffère."),
+        "Maintenance contract renewal offer before it expires: thank the customer, recall the plan and the annual "
+        "price, the expiry date, and the recommended plan if it differs."),
     "factures": (
-        "Envoi d'une facture d'intervention : rappelle la date et la nature de l'intervention, le montant HT, "
-        "et précise que la facture est jointe."),
+        "Sending a service invoice: recall the date and nature of the visit, the amount excl. VAT, and say the "
+        "invoice is attached."),
     "devis": (
-        "Envoi d'un devis : objet du devis, montant HT, validité 30 jours, et invitation à l'accepter rapidement "
-        "pour planifier l'intervention."),
+        "Sending a quote: what the quote covers, amount excl. VAT, valid 30 days, and an invitation to accept it "
+        "soon so the work can be scheduled."),
 }
 
 SYSTEME = (
-    "Tu rédiges un e-mail professionnel en français pour Brévane (maintenance froid et cuisines pro, Paris et "
-    "Lyon), au nom du service administration des ventes. Vouvoiement, phrases courtes, pas de jargon. Utilise "
-    "UNIQUEMENT les montants, dates et références du contexte, écrits tels quels avec le signe € ; n'invente "
-    "aucun montant, aucun taux, aucune remise, aucun délai de paiement. Ne mentionne jamais d'identifiant "
-    "technique ni de champ du contexte. Format exact : une première ligne « Objet : … », une ligne vide, puis "
-    "le corps, signé « Le service administration des ventes, Brévane ». Le champ « explication_interne » sert à "
-    "comprendre la situation : ne le recopie pas et ne cite jamais de statistique interne (taux d'acceptation, "
-    "nombre de dépannages, jours d'attente)."
+    "You write a professional e-mail in English for Brévane (refrigeration and professional kitchen maintenance, "
+    "Paris and Lyon), on behalf of the sales administration team. Polite, short sentences, no jargon. Use ONLY "
+    "the amounts, dates and references from the context, written exactly as given with the euro sign; never "
+    "invent an amount, rate, discount or payment term. Never mention a technical identifier or a context field "
+    "name. Exact format: a first line \"Subject: …\", a blank line, then the body, signed \"Sales "
+    "administration, Brévane\". The \"explication_interne\" field (in French) is there to understand the "
+    "situation: do not copy it and never quote an internal statistic (acceptance rate, number of breakdowns, "
+    "days waited)."
 )
 
 
 def _eur(x: float) -> str:
-    """1176.38 -> '1 176,38 €' (format français, recopié tel quel par le modèle)."""
-    return f"{x:,.2f}".replace(",", " ").replace(".", ",") + " €"
+    """1176.38 -> '€1,176.38' (format anglais, recopié tel quel par le modèle)."""
+    return f"€{x:,.2f}"
 
 
 def _date(d) -> str | None:
-    return d.strftime("%d/%m/%Y") if d else None
+    return d.strftime("%B %-d, %Y") if d else None
 
 
 def _contexte(a: Action) -> dict:
     ctx = {"date_du_jour": _date(config.TODAY),
            "client": {"nom": a.client.nom, "enseigne": a.client.enseigne, "site": a.client.site},
            "objet_action": a.titre,
-           "montant": _eur(a.montant_eur) + (" TTC" if a.file == "recouvrement" else " HT"),
+           "montant": _eur(a.montant_eur) + (" incl. VAT" if a.file == "recouvrement" else " excl. VAT"),
            "echeance": _date(a.echeance),
            "references": {k: v for k, v in a.sources.items() if k != "fichier"},
            "explication_interne": a.raison}
@@ -198,7 +198,7 @@ class Brouillon(BaseModel):
 
 def _split(texte: str, a: Action) -> Brouillon:
     lignes = texte.strip().splitlines()
-    if lignes and lignes[0].lower().lstrip("*# ").startswith("objet"):
+    if lignes and lignes[0].lower().lstrip("*# ").startswith(("subject", "objet")):
         objet = lignes[0].split(":", 1)[-1].strip(" *")
         corps = "\n".join(lignes[1:]).strip()
     else:
@@ -215,24 +215,24 @@ async def draft(action_id: str) -> Action:
     bad: list[str] = []
     for essai in range(2):
         try:
-            texte = await llm.rediger(consigne + ("\n\nATTENTION : ton brouillon précédent citait des montants "
-                                                  f"absents du contexte ({', '.join(bad)}). Recommence sans eux."
+            texte = await llm.rediger(consigne + ("\n\nWARNING: your previous draft quoted amounts "
+                                                  f"missing from the context ({', '.join(bad)}). Start again without them."
                                                   if essai else ""),
                                       json.dumps(ctx, ensure_ascii=False, indent=1), max_tokens=1200)
         except (anthropic.APIError, TypeError, llm_compat.LLMUnavailable) as e:
             log.warning("cockpit draft: LLM unavailable (%s)", type(e).__name__)
-            raise HTTPException(503, "L'assistant de rédaction est momentanément indisponible. "
-                                     "Réessayez dans une minute, ou rédigez le message vous-même.")
+            raise HTTPException(503, "The drafting assistant is briefly unavailable. "
+                                     "Try again in a minute, or write the message yourself.")
         if not texte.strip():
             continue
         bad = montants_non_sources(texte, sources)
         if not bad:
             b = _split(texte, a)
-            message = f"Objet : {b.objet}\n\n{b.corps}"
+            message = f"Subject: {b.objet}\n\n{b.corps}"
             _STATE.setdefault(a.id, {})["message"] = message
             return a.model_copy(update={"message": message})
-    raise HTTPException(422, "Le brouillon proposé citait un montant non vérifié par le moteur"
-                             + (f" ({', '.join(bad)})" if bad else "") + " : il a été bloqué. Relancez la préparation.")
+    raise HTTPException(422, "The proposed draft quoted an amount the engine could not verify"
+                             + (f" ({', '.join(bad)})" if bad else "") + ": it was blocked. Prepare it again.")
 
 
 # ------------------------------------------------------------------ envoi / ignorer
@@ -247,19 +247,19 @@ async def send(action_id: str, body: Envoi | None = None) -> OutboxMessage:
     body = body or Envoi()
     a = _find(action_id)
     if a.statut == "envoye":
-        raise HTTPException(409, "Cette action a déjà été envoyée.")
+        raise HTTPException(409, "This action has already been sent.")
     motif = validation_requise(a)
     if motif and not (body.valide_par or "").strip():
-        raise HTTPException(409, f"Validation humaine obligatoire ({motif}) : indiquez votre nom pour envoyer.")
+        raise HTTPException(409, f"Human approval required ({motif}): enter your name to send.")
     texte = (body.message or a.message or "").strip()
     if not texte:
-        raise HTTPException(400, "Préparez ou saisissez le message avant l'envoi.")
+        raise HTTPException(400, "Prepare or type the message before sending.")
     b = _split(texte, a)
     corps = b.corps
     q = quotes.get_quote(a.sources.get("devis", "")) if a.file == "devis" else None
     if q and config.PUBLIC_URL:
         corps += f"\n\nConsulter et accepter le devis : {config.PUBLIC_URL}/devis/{q.id}"
-    m = await outbox.send("email", a.client.email or "adresse client inconnue", b.objet, corps, action_id=a.id)
+    m = await outbox.send("email", a.client.email or "unknown customer address", b.objet, corps, action_id=a.id)
     state = _STATE.setdefault(a.id, {})
     state["message"] = texte
     if m.livre:
