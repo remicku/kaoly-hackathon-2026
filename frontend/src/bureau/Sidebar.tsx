@@ -24,6 +24,12 @@ const ICONES: Record<string, ReactNode> = {
       <path {...trait} d="M5 5h12l2 7v4a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3 16v-4z" />
     </>
   ),
+  brief: (
+    <>
+      <rect {...trait} x="4" y="3" width="14" height="16" rx="2" />
+      <path {...trait} d="M7.5 8h7M7.5 11.5h7M7.5 15h4" />
+    </>
+  ),
   clients: (
     <>
       <circle {...trait} cx="9.5" cy="9.5" r="5.5" />
@@ -75,6 +81,7 @@ export default function Sidebar({ path, aRappeler, nbMails, queues, nbEnvoyes, s
 
       <div className="side-groupe">
         <p className="side-titre">Morning work</p>
+        <Entree to="/brief" icone="brief" libelle="Morning brief" actif={path === '/brief'} />
         {queues === null ? (
           <p className="side-attente">Building queues…</p>
         ) : (

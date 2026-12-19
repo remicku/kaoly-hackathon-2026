@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { get, post } from '../api'
+import BriefPage from '../brief/BriefPage'
 import ClientsPage from '../clients/ClientsPage'
 import FileView from '../cockpit/CockpitPage'
 import Envoyes from '../cockpit/Outbox'
@@ -16,6 +17,7 @@ const FILES = Object.keys(FILE_LABELS) as FileAction[]
 function boite(path: string): string {
   if (path === '/mails' || path === '/envoyes') return path
   if (path === '/clients' || /^\/clients\/[\w-]+$/.test(path)) return path
+  if (path === '/brief') return path
   const f = path.match(/^\/travail\/(\w+)$/)?.[1]
   if (f && FILES.includes(f as FileAction)) return path
   return '/rappels'
@@ -80,7 +82,8 @@ export default function BureauPage({ serveurKo }: { serveurKo: boolean }) {
         {path === '/rappels' && <Rappels rappels={rappels} erreur={rappelsKo} onTraite={traiter} />}
         {path === '/mails' && <Mails mails={mails} erreur={mailsKo} onEnvoye={chargerOutbox} />}
         {path === '/envoyes' && <Envoyes messages={outbox} />}
-        {path.startsWith('/clients') && <ClientsPage key={path} clientId={path.split('/')[2]} />}
+        {path.startsWith('/clients') && <ClientsPage clientId={path.split('/')[2]} />}
+        {path === '/brief' && <BriefPage onSent={chargerOutbox} />}
         {file && (
           <FileView
             key={file}

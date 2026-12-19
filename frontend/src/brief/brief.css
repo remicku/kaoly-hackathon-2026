@@ -1,0 +1,47 @@
+/* Morning brief page. Layout from index.css (fil); prefix br-. */
+
+.br-note {
+  margin-block: 0;
+  color: var(--encre-2);
+  font-size: 14px;
+}
+
+.br-resultat {
+  margin-block: 0;
+  padding: 10px 14px;
+  border-radius: var(--r);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.br-ok {
+  background: #e6f4ea;
+  color: #1e6b3a;
+}
+
+.br-ko {
+  background: #fdecea;
+  color: #b42318;
+}
+
+.br-section {
+  padding: 16px 20px;
+  border: 1px solid var(--trait);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+}
+
+.br-section h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.br-section ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
