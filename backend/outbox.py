@@ -1,6 +1,10 @@
 """Outbox : tout envoi part vers le destinataire démo, jamais vers un contact du jeu de données.
 
-E-mail via SMTP_URL (smtp://user:motdepasse@hote:587 ou smtps://...:465), WhatsApp via Twilio.
+E-mail, dans cet ordre : RESEND_API_KEY ou BREVO_API_KEY (API HTTPS ; obligatoire sur Railway, qui bloque le
+SMTP sur les plans gratuits), sinon SMTP_URL (smtp://user:motdepasse@hote:587 ou smtps://...:465).
+EMAIL_FROM : expéditeur (« Nom <adresse> » ou adresse) ; obligatoire pour Brevo (adresse vérifiée chez Brevo),
+facultatif pour Resend (défaut : onboarding@resend.dev, qui n'écrit qu'à l'adresse du compte Resend).
+WhatsApp via Twilio.
 Un canal non configuré ou un envoi en échec donne livre=False avec l'erreur : jamais de faux succès.
 La config est lue au moment de l'appel (les tests la remplacent à la volée).
 """
@@ -8,10 +12,13 @@ import asyncio
 import itertools
 import os
 import smtplib
+from email.utils import parseaddr
 from datetime import datetime
 from email.message import EmailMessage
 from typing import Literal
 from urllib.parse import unquote, urlparse
+
+import httpx
 
 from backend import config
 from backend.models import OutboxMessage
@@ -24,10 +31,41 @@ class CanalNonConfigure(Exception):
     pass
 
 
+def _api_error(provider: str, r: httpx.Response) -> RuntimeError:
+    try:
+        detail = r.json().get("message") or r.text
+    except ValueError:
+        detail = r.text
+    return RuntimeError(f"{provider} a refusé l'envoi (HTTP {r.status_code}) : {str(detail)[:160]}")
+
+
+def _send_resend(key: str, to: str, subject: str, body: str) -> None:
+    sender = os.environ.get("EMAIL_FROM", "").strip() or "Brévane (démo) <onboarding@resend.dev>"
+    r = httpx.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {key}"}, timeout=20,
+                   json={"from": sender, "to": [to], "subject": subject, "text": body})
+    if r.status_code >= 400:
+        raise _api_error("Resend", r)
+
+
+def _send_brevo(key: str, to: str, subject: str, body: str) -> None:
+    name, address = parseaddr(os.environ.get("EMAIL_FROM", "").strip())
+    if not address:
+        raise CanalNonConfigure("EMAIL_FROM absent : Brevo exige une adresse d'expéditeur vérifiée")
+    r = httpx.post("https://api.brevo.com/v3/smtp/email", headers={"api-key": key}, timeout=20,
+                   json={"sender": {"name": name or "Brévane (démo)", "email": address}, "to": [{"email": to}],
+                         "subject": subject, "textContent": body})
+    if r.status_code >= 400:
+        raise _api_error("Brevo", r)
+
+
 def _send_email(to: str, subject: str, body: str) -> None:
+    if key := os.environ.get("RESEND_API_KEY", "").strip():
+        return _send_resend(key, to, subject, body)
+    if key := os.environ.get("BREVO_API_KEY", "").strip():
+        return _send_brevo(key, to, subject, body)
     url = os.environ.get("SMTP_URL", "").strip()
     if not url:
-        raise CanalNonConfigure("canal e-mail non configuré (SMTP_URL absent)")
+        raise CanalNonConfigure("canal e-mail non configuré (ni RESEND_API_KEY, ni BREVO_API_KEY, ni SMTP_URL)")
     u = urlparse(url)
     if not u.hostname:
         raise CanalNonConfigure("SMTP_URL invalide : hôte manquant")

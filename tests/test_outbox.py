@@ -28,3 +28,43 @@ async def test_outbox_keeps_history(monkeypatch):
     monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
     m = await send("email", "a@b.fr", "o", "c", action_id="rec-TEST")
     assert OUTBOX[-1].id == m.id and m.action_id == "rec-TEST"
+
+
+class _Resp:
+    def __init__(self, status, payload):
+        self.status_code, self._payload, self.text = status, payload, str(payload)
+
+    def json(self):
+        return self._payload
+
+
+async def test_email_via_resend_api(monkeypatch):
+    from backend import outbox
+
+    calls = []
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.delenv("BREVO_API_KEY", raising=False)
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    monkeypatch.setattr(outbox.httpx, "post", lambda url, **kw: calls.append((url, kw)) or _Resp(200, {"id": "x"}))
+    m = await send("email", "vrai.client@restaurant.fr", "Relance", "Bonjour")
+    assert m.livre is True and calls[0][0] == "https://api.resend.com/emails"
+    assert calls[0][1]["json"]["to"] == ["demo@example.org"] and "vrai.client" not in str(calls[0][1]["json"]["to"])
+
+
+async def test_email_api_refusal_is_reported(monkeypatch):
+    from backend import outbox
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    monkeypatch.setattr(outbox.httpx, "post", lambda url, **kw: _Resp(403, {"message": "domain not verified"}))
+    m = await send("email", "x@y.fr", "o", "c")
+    assert m.livre is False and "Resend" in m.erreur and "403" in m.erreur
+
+
+async def test_brevo_needs_a_sender(monkeypatch):
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib")
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    m = await send("email", "x@y.fr", "o", "c")
+    assert m.livre is False and "EMAIL_FROM" in m.erreur
