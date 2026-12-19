@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
 from backend.agent.callbacks import router as callbacks_router
+from backend.agent.voice import router as voice_router
 from backend.agent.whatsapp import router as whatsapp_router
 from backend.api import cockpit
 from backend.api.agent import router as agent_router
@@ -50,6 +51,7 @@ app.include_router(quotes_router)
 app.include_router(whatsapp_router)
 app.include_router(cockpit.router)
 app.include_router(callbacks_router)
+app.include_router(voice_router)
 
 
 # ------------------------------------------------------------------ front (React build)
