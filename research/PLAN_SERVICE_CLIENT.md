@@ -9,7 +9,7 @@ Les données (voir [research/KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) §6.3, 6.6–
 
 | Flux | Fuite chiffrée (reproductible via `research/audit_brevane.py`) |
 |---|---|
-| Appels | 93 113 appels, 14,8 % perdus (32 % lundi 8h–10h), **≥ 25 % = « il arrive quand ? »**, 42,5 % d'appelants non identifiés, 44 % des mails SAV sont des relances |
+| Appels | 93 113 appels, 14,8 % perdus (32 % lundi 8h–10h), **≥ 25 % = « il arrive quand ? »**, 42,5 % d'appelants non identifiés, 44 % des mails SAV sont des relances. Files Comptabilité et Commercial : 4 880 appels, ≈ 12 % non décrochés ; au moins 2 950 appels décrochés portent sur un devis ou une facture |
 | Devis | Envoyés en 5–7 j (médiane). Acceptation **42 % si ≤ 2 j contre 27 % si > 14 j**. 1 979 devis sans réponse jamais relancés. Devis demandé par un technicien : 8 j après son passage |
 | Relances | Aucun processus pour les devis, aucune info proactive au client |
 | Factures | **306 bons encore facturables (≈ 64 k€)** avant la limite des 6 semaines. Lyon : 8 j pour ressaisir un bon puis 15 j pour facturer |
@@ -69,21 +69,46 @@ data/*.csv|jsonl ──► Ingestion (Paris + Lyon, normalisé) ──► SQLite
 
 ## Pilier 1 — Agent client (appels, WhatsApp, mails)
 
+**Ce que l'agent traite** (un seul numéro, un seul agent, qui reconnaît la demande et l'oriente) :
+
+| Motif d'appel | Volume sur 2 ans (borne basse : 30 % des motifs sont vides) | Ce que fait l'agent |
+|---|---|---|
+| « Il arrive quand, le technicien ? » | ≥ 25 % des appels décrochés | Créneau, statut, pièce attendue, délai garanti par le contrat |
+| Nouvelle panne | 12 240 | Crée la demande avec la priorité, l'échéance du contrat et le prix annoncé |
+| **Devis** | 1 040 appels « devis » + notes « relance devis » (240), « devis pas reçu » (236), « veut le devis avant vendredi » (290) | Voir ci-dessous |
+| **Facture** | 1 323 appels « facture » + notes « paiement en cours » (247), « conteste facture » (240), « dit qu'il est sous contrat » (160), « demande duplicata » (131) | Voir ci-dessous |
+| Attestation de contrôle des fluides | 1 084 | Statut du contrôle, sinon proposition au tarif officiel |
+
+**Appels pour un devis**
+- *« Je veux un devis »* : l'agent qualifie le besoin (équipement du parc, réparation, remplacement ou contrat), puis appelle `creer_devis`. Le devis part pendant l'appel, par mail ou WhatsApp. Au-delà du seuil, il part en validation ADV avec un délai annoncé au client.
+- *« Mon devis, vous l'avez envoyé ? »* : l'agent lit `devis.csv` (statut, date d'envoi, montant). S'il est envoyé, il le renvoie tout de suite ; s'il est à envoyer, il le fait remonter en tête de la file ADV avec la date limite donnée par le client (« avant vendredi »).
+- *« J'accepte le devis »* : l'acceptation est enregistrée, et l'intervention ou la commande de pièce est proposée.
+
+**Appels pour une facture**
+- *« Envoyez-moi un duplicata »* : la facture (Sage ou EBP) est renvoyée tout de suite.
+- *« Combien je vous dois ? » / « J'ai payé »* : l'agent donne les factures ouvertes, leurs échéances et le montant restant. Si le client annonce un paiement, la relance de recouvrement est **suspendue** quelques jours et le recouvrement est prévenu.
+- *« Je conteste, je suis sous contrat »* : l'agent vérifie dans le parc si l'équipement est couvert et ce que la formule inclut, puis explique la ligne contestée. Il **ne fait pas d'avoir** : il transmet au service comptable un ticket avec son diagnostic (facture, contrat, ligne en cause) et la relance de cette facture est gelée. Il n'y a pas de file « factures fausses » dans le cockpit.
+- *« Je peux payer en plusieurs fois ? »* : jamais décidé par l'agent ; transmis au recouvrement avec le contexte.
+
 **Outils de l'agent** (fonctions déterministes) :
 1. `identifier_client(téléphone | nom | enseigne | SIRET)` : Sellsy + EBP, fusion des doublons SIRET (en excluant les SIRET vides), gestion des 37 Lyonnais recréés dans Sellsy.
 2. `statut_intervention(client)` : lit `interventions_planifiees.csv` (créneau, statut, pièce attendue). Répond à « il arrive quand ? ».
 3. `couverture_contrat(client, équipement)` : formule, périmètre réel lu dans le **parc**, délai garanti (Premium 4 h, Confort 24 h, Essentiel 48 h).
 4. `creer_demande(client, équipement, symptôme)` : priorité + **échéance contractuelle** calculée, prix annoncé (79 € + 92 €/h, ou « inclus dans votre contrat »).
-5. `etat_compte(client)` : factures ouvertes, devis en attente.
+5. `etat_compte(client)` : factures ouvertes, échéances, relances déjà faites, devis en attente.
 6. `creer_devis(client, besoin)` : devis client chiffré (voir pilier 2, « Devis client »).
-7. `demande_attestation_fluides` (1 084 appels la réclament) : statut du contrôle, sinon proposition de contrôle au tarif officiel.
+7. `statut_devis(client | numéro)` : où en est un devis ; le renvoyer ou le faire remonter dans la file ADV.
+8. `envoyer_facture(numéro)` : duplicata par mail ou WhatsApp (vers le destinataire démo).
+9. `signaler_paiement(client, facture)` : suspend la relance et prévient le recouvrement.
+10. `ouvrir_ticket(service, résumé, ID sources)` : contestation, échéancier, demande hors règles.
+11. `demande_attestation_fluides` (1 084 appels la réclament) : statut du contrôle, sinon proposition de contrôle au tarif officiel.
 
 **Canaux**
 - **Web chat + micro dans la page** (Web Speech API fr-FR, gratuit) : c'est ce que le jury teste en 1 clic.
 - **Vrai bot WhatsApp** via **Twilio WhatsApp Sandbox**, branché sur le même `/api/agent` : ≈ 45–60 min une fois le backend déployé (webhook + signature + 1 adaptateur). Voir la réponse détaillée plus bas.
 - **Mails** : rejouer de vrais fils `sav@` / `sav-lyon@` du jeu de données (« Toujours personne ?? ») → brouillon de réponse en 1 clic.
 
-**Escalade humaine** : panne P1, litige, client énervé, ou ≥ 2 échecs d'identification → ticket transmis au conseiller avec le résumé déjà rédigé.
+**Escalade humaine** : panne P1, contestation de facture, demande d'échéancier, devis au-dessus du seuil, client énervé, ou ≥ 2 échecs d'identification → ticket transmis au conseiller avec le résumé déjà rédigé.
 
 ## Pilier 2 — Cockpit du matin (5 files sur le même moteur)
 
@@ -172,7 +197,7 @@ Un client demande un prix au téléphone, sur WhatsApp ou par mail (« combien p
 ## Vérification
 
 - `uv run pytest` : le moteur retrouve les chiffres de la KB (966 / 800 k€, 65 / 85 k€, 306 / 64 k€) à ±1 %, et l'identité client est testée sur un doublon SIRET connu et un client lyonnais. Le chiffrage d'un devis de réparation est testé à la main contre la grille 2026 (client sans contrat, client Confort).
-- `curl` sur l'URL `.hf.space` : `/api/agent` avec « combien pour changer mon compresseur ? » → devis avec des lignes issues du catalogue ; `/api/agent` avec « il arrive quand le technicien ? » pour un client du planning → réponse avec le vrai créneau ; `/api/actions?type=recouvrement` → cartes avec ID réels.
+- `curl` sur l'URL `.hf.space` : `/api/agent` avec « combien pour changer mon compresseur ? » → devis avec des lignes issues du catalogue ; « mon devis, vous l'avez envoyé ? » pour un client qui a un devis `a_envoyer` → bon statut et remontée dans la file ADV ; « je conteste, je suis sous contrat » → diagnostic sur la vraie facture et ticket comptable, sans avoir ; `/api/agent` avec « il arrive quand le technicien ? » pour un client du planning → réponse avec le vrai créneau ; `/api/actions?type=recouvrement` → cartes avec ID réels.
 - WhatsApp : message depuis le téléphone de l'équipe → réponse du même agent (capture vidéo).
 - Clic sur « Envoyer » → entrée dans l'outbox + mail ou WhatsApp reçu par le destinataire démo.
 - Navigation privée, sur desktop et mobile (390 px) : zéro erreur console, aucun bouton mort, aucun `snake_case` affiché.
