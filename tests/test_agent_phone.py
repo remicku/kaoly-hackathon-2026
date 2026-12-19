@@ -21,7 +21,7 @@ async def test_phone_quote_is_never_sent(data, isolated_stores):
 
 def test_phone_first_turn_tells_overflow_rules():
     txt = _user_text(AgentRequest(session_id="s", message="allo", canal="telephone", telephone="0611223344"), True)
-    assert "overflow" in txt and "two sentences" in txt and "0611223344" in txt
+    assert "only when the caller has" in txt.lower() and "two sentences" in txt and "0611223344" in txt
 
 
 async def test_reply_reports_identified_client(monkeypatch, data):

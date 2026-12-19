@@ -26,6 +26,8 @@ _LOCKS: dict[str, asyncio.Lock] = {}
 ESCALADE_MSG = "I'm passing your request on to an advisor, who will get back to you shortly."
 GARDE_FOU_MSG = ("I'd rather have an advisor check this before giving you a figure. "
                  "I'm passing your request on, and they will get back to you shortly.")
+GARDE_FOU_TEL = ("I'd rather not give you a figure I haven't double-checked, so I've noted it for an advisor. "
+                 "Tell me, is there anything else going on that I should know about?")
 INDISPONIBLE_MSG = ("Our assistant is briefly unavailable. I'm passing your request on to an advisor, "
                     "who will get back to you shortly.")
 
@@ -75,9 +77,15 @@ def _user_text(req: AgentRequest, first_turn: bool) -> str:
     parts = []
     if first_turn:
         if req.canal == "telephone":
-            parts.append("[Channel: phone — overflow call, all advisors are busy. "
-                         "Answer in two sentences at most, easy to read aloud. Never promise a call-back at a set "
-                         "time; beyond simple information, say an advisor will call back.]")
+            parts.append("[Channel: phone. Talk like an attentive person on the line who really listens (if asked, "
+                         "never deny being Brévane's assistant). Answer in two "
+                         "sentences at most, easy to read aloud. React to what the caller just said (acknowledge "
+                         "the problem, show you understand its impact on their business), then move it forward: "
+                         "a precise follow-up question or the information a tool gives you. Do NOT mention an "
+                         "advisor, a ticket or a call-back while the conversation is going on, even after "
+                         "opening a ticket: keep listening and collecting details. Only when the caller has "
+                         "nothing more to add, wrap up: summarise their request in one sentence and say an "
+                         "advisor will call them back. Never promise a call-back at a set time.]")
         else:
             canal = {"web": "web chat (or voice call)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
             parts.append(f"[Channel: {canal}]")
@@ -202,8 +210,9 @@ async def _finir(req: AgentRequest, history: list, user_msg: dict, trace: list, 
         log.warning("agent: unsourced amounts blocked: %s", bad)
         ticket = await _escalader(f"Réponse bloquée par le garde-fou (montants non sourcés : {', '.join(bad)}).", req)
         # Ce tour est remplacé par l'escalade (ajout en fin d'historique seulement).
-        history.extend([user_msg, {"role": "assistant", "content": GARDE_FOU_MSG}])
-        return AgentReply(session_id=req.session_id, reponse=GARDE_FOU_MSG, outils_appeles=called + ["garde_fou"],
+        msg = GARDE_FOU_TEL if req.canal == "telephone" else GARDE_FOU_MSG
+        history.extend([user_msg, {"role": "assistant", "content": msg}])
+        return AgentReply(session_id=req.session_id, reponse=msg, outils_appeles=called + ["garde_fou"],
                           escalade=True, ticket=ticket, client_id=_client_from(trace, req))
 
     history.extend([user_msg, *new_messages])

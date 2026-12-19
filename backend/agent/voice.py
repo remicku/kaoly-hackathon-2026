@@ -13,7 +13,7 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Gather, VoiceResponse
 
 from backend.agent import callbacks
-from backend.agent.agent import repondre
+from backend.agent.agent import ESCALADE_MSG, INDISPONIBLE_MSG, repondre
 from backend.agent.whatsapp import _signed_url
 from backend.api.agent import demo_clients
 from backend.engine.data import get_data
@@ -25,12 +25,12 @@ router = APIRouter()
 
 REPLY_WAIT_S = 10.0  # Twilio abandonne un webhook au bout de 15 s : on rend la main avant.
 MAX_CALL_S = 360  # au-delà de 6 minutes, l'IA conclut : le conseiller reprend au rappel.
-GREETING = ("Hello, this is Brévane. All our advisors are busy right now: I'll take your request, "
-            "and an advisor will call you back. How can I help you?")
+GREETING = "Hello, Brévane customer service. What can I do for you?"
 GOODBYE = "Thank you, an advisor will call you back. Goodbye."
 HOLDING = "One moment, I'm checking your account."
 ERROR_MSG = "I'm passing your request on to an advisor, who will call you back. Goodbye."
 VOICE = os.environ.get("TWILIO_TTS_VOICE") or "Google.en-US-Neural2-F"  # voix française de Twilio
+FATAL_MSGS = {ESCALADE_MSG, INDISPONIBLE_MSG}
 _END_STATUSES = {"completed", "busy", "no-answer", "failed", "canceled"}
 
 # CallSid -> (phrase du client, tâche de l'agent) : la réponse en cours de rédaction.
@@ -148,7 +148,7 @@ async def reply(request: Request) -> Response:
         return _hangup(resp, ERROR_MSG)
     answer = task.result()
     _record(sid, answer)
-    if answer.escalade:  # Claude indisponible, montant non vérifié, urgence : le conseiller rappelle
+    if answer.reponse in FATAL_MSGS:  # agent hors service : on conclut ; un ticket métier, lui, ne coupe pas l'appel
         return _hangup(resp, answer.reponse)
     card = callbacks.RAPPELS.get(sid)
     if card is not None and (datetime.now() - card.debut).total_seconds() > MAX_CALL_S:

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from twilio.request_validator import RequestValidator
 
+from backend.agent.agent import INDISPONIBLE_MSG
 from backend.agent import callbacks, voice
 from backend.models import AgentReply
 
@@ -96,15 +97,26 @@ def test_second_silence_hangs_up(tw):
     assert voice.GOODBYE in r.text and "Hangup" in r.text
 
 
-def test_escalation_reply_hangs_up(tw):
+def test_ticket_keeps_the_call_going(tw):
+    """Un ticket ouvert en cours d'appel ne coupe pas : l'IA continue d'écouter, le rappel s'annonce à la fin."""
     client, _, state = tw
-    state["reply"] = AgentReply(session_id="x", reponse="Je transmets à un conseiller, qui vous rappelle.",
-                                outils_appeles=[], escalade=True, ticket="TCK-9")
+    state["reply"] = AgentReply(session_id="x", reponse="That must be stressful. Since when is it warm?",
+                                outils_appeles=["ouvrir_ticket"], escalade=True, ticket="TCK-9")
     _incoming(client)
     _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Plus de froid, c'est urgent"})
     r = _post(client, "/api/voice/reply", {"CallSid": SID})
-    assert "Hangup" in r.text and "Gather" not in r.text
+    assert "Gather" in r.text and "Hangup" not in r.text
     assert callbacks.RAPPELS[SID].ticket == "TCK-9"
+
+
+def test_agent_down_hangs_up(tw):
+    client, _, state = tw
+    state["reply"] = AgentReply(session_id="x", reponse=INDISPONIBLE_MSG, outils_appeles=[],
+                                escalade=True, ticket="TCK-9")
+    _incoming(client)
+    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Plus de froid"})
+    r = _post(client, "/api/voice/reply", {"CallSid": SID})
+    assert "Hangup" in r.text and "Gather" not in r.text
 
 
 def test_status_completed_closes_card(tw):
