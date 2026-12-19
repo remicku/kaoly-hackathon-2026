@@ -24,11 +24,63 @@ const ECHEANCE: Record<FileAction, string> = {
 const SOURCE: Record<string, string> = {
   facture: 'Invoice',
   contrat: 'Contract',
+  formule: 'Plan',
+  formule_recommandee: 'Recommended plan',
   intervention: 'Visit',
   devis: 'Quote',
+  objet: 'Subject',
+  envoye_le: 'Sent on',
+  valable_jusqu_au: 'Valid until',
   fichier: 'Source file',
   page: 'Page',
   lignes: 'Line sources',
+}
+
+const heure = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : null
+
+/** Ce que devient une action d'une file automatique : partie, à venir (avec le message exact), ou exclue. */
+function EnvoiAuto({ action, rules }: { action: Action; rules: ActionRules | null }) {
+  if (action.statut === 'envoye') {
+    return (
+      <section className="message message-sortant">
+        <header className="message-tete">
+          <Avatar nom="Brévane" />
+          <div className="message-qui">
+            <strong>Sent automatically</strong>
+            <span>No one had to click: the message below went out on its own.</span>
+          </div>
+        </header>
+        <p className="message-texte">{action.message}</p>
+      </section>
+    )
+  }
+  if (action.statut === 'ignore') {
+    return (
+      <section className="message" role="status">
+        <p className="message-texte">
+          Excluded from automatic sending. Use “Send automatically again” to put it back in a later batch.
+        </p>
+      </section>
+    )
+  }
+  const a = rules?.auto
+  if (!a) return null
+  const quand = a.pret
+    ? `Goes out on its own in the next batch${heure(a.prochain_lot) ? `, at ${heure(a.prochain_lot)}` : ''}.`
+    : `Scheduled: goes out on its own on ${formatDateCourte(a.envoi_le)}.`
+  return (
+    <section className="message message-sortant" role="status">
+      <header className="message-tete">
+        <Avatar nom="Brévane" />
+        <div className="message-qui">
+          <strong>Automatic message</strong>
+          <span>{quand}</span>
+        </div>
+      </header>
+      <p className="message-texte">{`Subject: ${a.objet}\n\n${a.corps}`}</p>
+    </section>
+  )
 }
 
 type Props = {
@@ -48,7 +100,11 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
 
   useEffect(() => {
     get<ActionRules>(`/api/actions/${encodeURIComponent(action.id)}/rules`)
-      .then(setRules)
+      .then((r) => {
+        setRules(r)
+        // Devis préparé par l'IA : le mail fixe est prêt, il ne reste qu'à le valider.
+        if (r.modele) setMessage((m) => m || (r.modele ?? ''))
+      })
       .catch((e: Error) => setErreur(e.message))
   }, [action.id])
 
@@ -82,6 +138,18 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
     }
   }
 
+  const restaurer = async () => {
+    setBusy('ignore')
+    setErreur(null)
+    try {
+      await post<Action>(`/api/actions/${encodeURIComponent(action.id)}/restore`)
+      onIgnored()
+    } catch (e) {
+      setErreur(e instanceof ApiError ? e.message : 'The action could not be restored.')
+      setBusy(null)
+    }
+  }
+
   const ignorer = async () => {
     setBusy('ignore')
     setErreur(null)
@@ -97,6 +165,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
   const validation = rules?.validation_requise ?? null
   const peutEnvoyer = message.trim() !== '' && (!validation || validePar.trim() !== '') && busy === null
   const client = action.client
+  const auto = rules?.automatique ?? false
 
   return (
     <article className="fil" aria-labelledby="fil-titre">
@@ -111,10 +180,22 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
           </p>
         </div>
         <div className="fil-actions">
-          {!envoi && (
-            <button type="button" className="btn" onClick={ignorer} disabled={busy !== null}>
-              {busy === 'ignore' ? 'Ignoring…' : 'Ignore'}
-            </button>
+          {auto ? (
+            action.statut === 'a_faire' ? (
+              <button type="button" className="btn" onClick={ignorer} disabled={busy !== null}>
+                {busy === 'ignore' ? 'Excluding…' : "Don't send"}
+              </button>
+            ) : action.statut === 'ignore' ? (
+              <button type="button" className="btn" onClick={restaurer} disabled={busy !== null}>
+                {busy === 'ignore' ? 'Restoring…' : 'Send automatically again'}
+              </button>
+            ) : null
+          ) : (
+            !envoi && (
+              <button type="button" className="btn" onClick={ignorer} disabled={busy !== null}>
+                {busy === 'ignore' ? 'Ignoring…' : 'Ignore'}
+              </button>
+            )
           )}
           <button type="button" className="btn" onClick={onNext}>
             Next
@@ -164,6 +245,13 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
           )}
         </section>
 
+        {auto && <EnvoiAuto action={action} rules={rules} />}
+        {(auto || !rules) && erreur && (
+          <p className="erreur" role="alert">
+            {erreur}
+          </p>
+        )}
+
         {envoi && (
           <section className="message message-sortant" role="status">
             <header className="message-tete">
@@ -180,7 +268,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
             <div className="message-pied">
               {envoi.livre ? (
                 <button type="button" className="btn btn-primaire" onClick={onNext}>
-                  Action suivante
+                  Next action
                 </button>
               ) : (
                 <button type="button" className="btn" onClick={() => setEnvoi(null)}>
@@ -192,7 +280,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
         )}
       </div>
 
-      {!envoi && (
+      {!envoi && rules && !auto && (
         <div className="redaction">
           <div className="redaction-tete">
             <span>
@@ -239,7 +327,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
               )}
               <div className="redaction-pied">
                 <button type="button" className="btn btn-primaire" onClick={envoyer} disabled={!peutEnvoyer}>
-                  {busy === 'send' ? 'Sending…' : 'Send'}
+                  {busy === 'send' ? 'Sending…' : validation ? 'Approve and send' : 'Send'}
                 </button>
                 <span className="redaction-note">Messages go to the test address.</span>
               </div>

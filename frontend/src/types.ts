@@ -62,6 +62,7 @@ export interface Action {
   raison: string
   statut: StatutAction
   message: string | null
+  auto?: boolean
 }
 
 export interface OutboxMessage {
@@ -87,6 +88,14 @@ export interface RelancesAuto {
   dernier_lot: string | null
   prochain_lot: string | null
   derniere_erreur: string | null
+  files: Record<string, RelancesAutoFile>
+}
+
+export interface RelancesAutoFile {
+  envoyees: number
+  en_attente: number
+  planifiees: number
+  prochaine_date: string | null
 }
 
 export interface AgentRequest {
@@ -118,6 +127,8 @@ export interface QueueSummary {
   montant_eur: number
   validation: number
   auto?: number
+  automatique?: boolean
+  total?: number
 }
 
 export interface ActionRules {
@@ -125,6 +136,9 @@ export interface ActionRules {
   jours_retard: number | null
   validation_requise: string | null
   destinataire_prevu: string | null
+  automatique?: boolean
+  auto?: { envoi_le: string; pret: boolean; prochain_lot: string | null; objet: string; corps: string } | null
+  modele?: string | null
 }
 
 export interface Replique {

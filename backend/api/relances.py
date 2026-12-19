@@ -1,23 +1,31 @@
-"""Relances de paiement automatiques : personne n'a à cliquer.
+"""Messages automatiques : personne n'a à cliquer.
 
-- Tous les paliers (mail courtois, rappel, appel, mise en demeure) partent seuls, par lots, avec un modèle fixe
-  rempli par les chiffres du moteur (pas de texte libre généré : rien à relire, aucun montant inventé possible).
-- La mise en demeure cite l'indemnité forfaitaire de 40 € et l'article L441-10, et seulement elle.
-- Une facture contestée ou dont le paiement est annoncé sort de la file (followups) : elle n'est pas relancée.
-- Envoi par lots (RELANCE_AUTO_LOT messages toutes les RELANCE_AUTO_INTERVALLE_MIN minutes), dans l'ordre du
-  moteur : factures jamais relancées d'abord, puis par montant décroissant.
-- Un envoi en échec arrête le lot : l'action reste à faire et le lot suivant réessaie. L'erreur est exposée.
-- RELANCE_AUTO=0 coupe tout : les relances reviennent alors dans la file du cockpit.
+Quatre files partent seules, par lots, avec un modèle fixe rempli par les chiffres du moteur (pas de texte libre
+généré : rien à relire, aucun montant inventé possible) :
+- recouvrement : tous les paliers (mail courtois, rappel, appel, mise en demeure). La mise en demeure cite
+  l'indemnité forfaitaire de 40 € et l'article L441-10, et seulement elle. Une facture contestée ou dont le
+  paiement est annoncé sort de la file (followups) : elle n'est pas relancée.
+- renouvellements : proposition de reconduction à J−60 de l'échéance (formule, prix annuel, formule recommandée).
+- relances : devis envoyé resté sans réponse, relancé à J+7 ; expiré (30 jours), on propose un devis actualisé.
+- devis : devis rédigé par l'ADV (devis.csv, à envoyer), envoyé tout de suite, valable 30 jours. Un devis chiffré
+  par l'IA n'en fait pas partie : il attend la validation d'un humain dans le cockpit (cockpit.part_seule).
+
+Un message dont la date d'envoi n'est pas encore arrivée est « planifié » : il partira dans un lot à cette date.
+Envoi par lots (RELANCE_AUTO_LOT messages toutes les RELANCE_AUTO_INTERVALLE_MIN minutes), à tour de rôle entre
+les files, chacune dans l'ordre du moteur. Un envoi en échec arrête le lot : l'action reste à faire et le lot
+suivant réessaie. L'erreur est exposée. RELANCE_AUTO=0 coupe tout : les messages reviennent dans le cockpit.
 """
 import asyncio
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from itertools import chain, zip_longest
 
 from fastapi import APIRouter
 
-from backend import outbox
+from backend import config, outbox
 from backend.api import cockpit
+from backend.engine import renewals
 from backend.models import Action
 
 log = logging.getLogger(__name__)
@@ -36,12 +44,98 @@ def _intervalle() -> timedelta:
     return timedelta(minutes=max(1, float(os.environ.get("RELANCE_AUTO_INTERVALLE_MIN") or 30)))
 
 
-def en_attente() -> list[Action]:
-    return [a for a in cockpit._queue("recouvrement") if a.statut == "a_faire" and cockpit.part_seule(a)]
+def envoi_le(a: Action):
+    """Date à partir de laquelle le message peut partir."""
+    if a.file == "renouvellements":
+        return renewals.send_date(a)
+    if a.file == "relances":
+        return a.echeance
+    return config.TODAY
+
+
+def _a_venir(file: str) -> list[Action]:
+    return [a for a in cockpit._queue(file) if a.statut == "a_faire" and cockpit.part_seule(a)]
+
+
+def en_attente(file: str | None = None) -> list[Action]:
+    """Messages prêts à partir (date d'envoi atteinte), à tour de rôle entre les files automatiques."""
+    files = [file] if file else cockpit.AUTO_FILES
+    prets = [[a for a in _a_venir(f) if envoi_le(a) <= config.TODAY] for f in files]
+    return [a for a in chain.from_iterable(zip_longest(*prets)) if a is not None]
+
+
+def planifies(file: str) -> list[Action]:
+    """Messages dont la date d'envoi n'est pas encore arrivée."""
+    return [a for a in _a_venir(file) if envoi_le(a) > config.TODAY]
+
+
+OBJETS_DEVIS = {
+    "Remplacement équipement": "equipment replacement",
+    "Contrat de maintenance": "maintenance contract",
+    "Extension / ajout matériel": "equipment extension",
+    "Réparation lourde": "major repair",
+    "Installation chambre froide / cuisine complète": "cold room / full kitchen installation",
+    "Remplacement vitrine réfrigérée": "refrigerated display case replacement",
+    "Remplacement groupe de condensation": "condensing unit replacement",
+    "Remplacement chambre froide négative": "freezer room replacement",
+    "Remplacement armoire réfrigérée": "refrigerated cabinet replacement",
+}
+
+
+def _message_renouvellement(a: Action) -> tuple[str, str]:
+    contrat, formule = a.sources["contrat"], a.sources["formule"]
+    objet = f"Renewal of your {formule} maintenance contract {contrat}"
+    corps = (f"Your {formule} maintenance contract {contrat} expires on {cockpit._date(a.echeance)}. Thank you "
+             f"for your trust this past year.\n\nWe would be glad to renew it at the same annual price of "
+             f"{cockpit._eur(a.montant_eur)} excl. VAT. Your contract does not renew automatically: simply reply "
+             "to this e-mail to confirm the renewal.")
+    if reco := a.sources.get("formule_recommandee"):
+        corps += (f"\n\nGiven the call-outs on your equipment this year, the {reco} plan, which includes labour on "
+                  f"breakdowns, may cost you less overall. Reply if you would like a {reco} quote.")
+    return objet, corps
+
+
+def _message_devis(a: Action) -> tuple[str, str]:
+    num = a.sources["devis"]
+    quoi = OBJETS_DEVIS.get(a.sources.get("objet", ""), "the work you requested")
+    objet = f"Your {quoi} quote {num}"
+    corps = (f"Following your request, here is our quote {num} for {quoi}: {cockpit._eur(a.montant_eur)} excl. "
+             f"VAT. It is valid for 30 days, until {cockpit._date(config.TODAY + timedelta(days=30))}.\n\n"
+             "To accept it, simply reply to this e-mail: we will then schedule the work with you.")
+    return objet, corps
+
+
+def _message_relance_devis(a: Action) -> tuple[str, str]:
+    num = a.sources["devis"]
+    quoi = OBJETS_DEVIS.get(a.sources.get("objet", ""), "work")
+    envoye = cockpit._date(date.fromisoformat(a.sources["envoye_le"]))
+    expire = date.fromisoformat(a.sources["valable_jusqu_au"])
+    ht = cockpit._eur(a.montant_eur) + " excl. VAT"
+    if expire < config.TODAY:
+        objet = f"Your {quoi} quote {num}: still on your list?"
+        corps = (f"On {envoye} we sent you quote {num} for {quoi}, for {ht}. It expired on {cockpit._date(expire)}."
+                 "\n\nIf the project is still on, reply to this e-mail: we will send you an updated quote. "
+                 "If it is no longer relevant, a short reply also helps us close the file.")
+    else:
+        objet = f"Your {quoi} quote {num}"
+        corps = (f"On {envoye} we sent you quote {num} for {quoi}, for {ht}. It is valid until "
+                 f"{cockpit._date(expire)}.\n\nDo you have any questions, or would you like us to adjust it? "
+                 "Reply to this e-mail to accept it or tell us what to change, and we will schedule the work.")
+    return objet, corps
 
 
 def message(a: Action) -> tuple[str, str]:
-    """(objet, corps) de la relance, selon le palier. Chiffres du moteur uniquement."""
+    """(objet, corps) du message automatique de l'action. Chiffres du moteur uniquement."""
+    modeles = {"renouvellements": _message_renouvellement, "relances": _message_relance_devis, "devis": _message_devis}
+    if a.file in modeles:
+        objet, corps = modeles[a.file](a)
+        corps += "\n\nFor any question, just reply to this e-mail."
+        return objet, f"Hello,\n\n{corps}\n\n{SIGNATURE}"
+    return _message_recouvrement(a)
+
+
+def _message_recouvrement(a: Action) -> tuple[str, str]:
+    """(objet, corps) de la relance de paiement, selon le palier."""
     num = a.sources["facture"]
     ttc = cockpit._eur(a.montant_eur) + " incl. VAT"
     echeance = cockpit._date(a.echeance)
@@ -82,7 +176,7 @@ def message(a: Action) -> tuple[str, str]:
 
 
 async def lancer_lot(n: int | None = None) -> list:
-    """Envoie jusqu'à n relances. S'arrête au premier échec (canal coupé, refus du serveur)."""
+    """Envoie jusqu'à n messages prêts. S'arrête au premier échec (canal coupé, refus du serveur)."""
     envoyes = []
     for a in en_attente()[: n or _lot()]:
         objet, corps = message(a)
@@ -91,7 +185,7 @@ async def lancer_lot(n: int | None = None) -> list:
         envoyes.append(m)
         if not m.livre:
             _ETAT["derniere_erreur"] = m.erreur
-            log.warning("relance auto %s non envoyée : %s", a.id, m.erreur)
+            log.warning("message auto %s non envoyé : %s", a.id, m.erreur)
             break
         cockpit._STATE.setdefault(a.id, {}).update(statut="envoye", message=f"Subject: {objet}\n\n{corps}")
         _ETAT["derniere_erreur"] = None
@@ -114,9 +208,24 @@ async def boucle(premier_lot_s: float = 60) -> None:
         await asyncio.sleep(_intervalle().total_seconds())
 
 
+def apercu(a: Action) -> dict | None:
+    """Ce qui partira pour une action automatique encore à venir : date, prochain lot, message exact."""
+    if not cockpit.part_seule(a) or a.statut != "a_faire":
+        return None
+    objet, corps = message(a)
+    return {"envoi_le": envoi_le(a).isoformat(), "pret": envoi_le(a) <= config.TODAY,
+            "prochain_lot": _ETAT["prochain_lot"], "objet": objet, "corps": corps}
+
+
 @router.get("/api/relances/auto")
 def etat() -> dict:
-    """Où en sont les relances automatiques (pour l'en-tête de la file recouvrement)."""
-    envoyees = sum(1 for m in outbox.OUTBOX if m.auto and m.livre)
+    """Où en sont les messages automatiques, au total et par file (pour l'en-tête de chaque file)."""
+    partis = [m for m in outbox.OUTBOX if m.auto and m.livre]
+    files = {}
+    for f in cockpit.AUTO_FILES:
+        plan = planifies(f)
+        files[f] = {"envoyees": sum(1 for m in partis if cockpit.PREFIX.get((m.action_id or "").split("-", 1)[0]) == f),
+                    "en_attente": len(en_attente(f)), "planifiees": len(plan),
+                    "prochaine_date": min((envoi_le(a) for a in plan), default=None)}
     return {"actif": cockpit.relance_auto_active(), "lot": _lot(), "intervalle_min": int(_intervalle().total_seconds() // 60),
-            "envoyees": envoyees, "en_attente": len(en_attente()), **_ETAT}
+            "envoyees": len(partis), "en_attente": len(en_attente()), "files": files, **_ETAT}

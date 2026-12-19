@@ -4,10 +4,12 @@
   la file devis est relue à chaque appel (l'agent crée des devis à valider en continu).
 - Une facture dont le paiement est annoncé ou qui est contestée (followups, via l'agent) sort de la file.
 - Le brouillon ne contient que des montants de l'action : le garde-fou de l'agent le vérifie.
-- Mise en demeure et devis au-dessus du seuil : jamais sans le nom de la personne qui valide (409 sinon).
+- Devis chiffré par l'IA : jamais envoyé sans le nom de la personne qui le valide (409 sinon) ; la validation
+  l'envoie, avec un modèle fixe et le lien d'acceptation. Mise en demeure et gros devis en mode manuel : idem.
 - Une action n'est « envoyée » que si l'envoi a réellement abouti (outbox.livre).
-- Relances de paiement, mise en demeure comprise : envoyées seules (backend/api/relances.py), absentes de la
-  file « à faire » tant que RELANCE_AUTO est actif. Le nom du validateur n'est exigé que pour un envoi manuel.
+- Relances de paiement (mise en demeure comprise), propositions de renouvellement, relances de devis et devis
+  rédigés par l'ADV (devis.csv, à envoyer) : envoyés seuls (backend/api/relances.py), absentes de la file « à faire » tant que RELANCE_AUTO est actif. Le nom du
+  validateur n'est exigé que pour un envoi manuel.
 """
 import json
 import logging
@@ -28,8 +30,9 @@ from backend.models import Action, OutboxMessage
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-FILES = ("factures", "recouvrement", "renouvellements", "devis")
-PREFIX = {"fac": "factures", "rec": "recouvrement", "ren": "renouvellements", "dev": "devis"}
+FILES = ("factures", "recouvrement", "renouvellements", "devis", "relances")
+PREFIX = {"fac": "factures", "rec": "recouvrement", "ren": "renouvellements", "dev": "devis", "rel": "relances"}
+AUTO_FILES = ("devis", "recouvrement", "renouvellements", "relances")  # files dont des messages partent seuls
 INDEMNITE_FORFAITAIRE_EUR = 40  # art. D441-5 du Code de commerce, mentionnée au palier mise en demeure seulement
 
 _LOCK = threading.Lock()
@@ -49,7 +52,8 @@ def _static() -> dict[str, list[Action]]:
             d, today = get_data(), config.TODAY
             _STATIC = {"factures": billing.billing_actions(d, today),
                        "recouvrement": receivables.collection_actions(d, today),
-                       "renouvellements": renewals.renewal_actions(d, today)}
+                       "renouvellements": renewals.renewal_actions(d, today),
+                       "relances": quotes.followup_actions(d, today)}
     return _STATIC
 
 
@@ -83,34 +87,49 @@ def validation_requise(a: Action) -> str | None:
     if _palier(a) == "mise_en_demeure":
         return "formal notice"
     if a.file == "devis":
-        q = quotes.get_quote(a.sources.get("devis", ""))
-        if (q and q.statut == "a_valider") or a.montant_eur > config.QUOTE_AUTO_SEND_MAX_HT:
+        if _devis_ia(a):
+            return "quote prepared by the AI"
+        if a.montant_eur > config.QUOTE_AUTO_SEND_MAX_HT:
             return f"quote above €{config.QUOTE_AUTO_SEND_MAX_HT:,.0f} excl. VAT"
     return None
+
+
+def _devis_ia(a: Action):
+    """Le devis chiffré par l'IA derrière une action de la file devis (None pour un devis rédigé par l'ADV)."""
+    return quotes.get_quote(a.sources.get("devis", "")) if a.file == "devis" else None
 
 
 def relance_auto_active() -> bool:
     return os.environ.get("RELANCE_AUTO", "1").strip().lower() not in ("0", "non", "false", "off")
 
 
+def file_auto(file: str) -> bool:
+    return relance_auto_active() and file in AUTO_FILES
+
+
 def part_seule(a: Action) -> bool:
-    """Relance de paiement envoyée sans humain, à tous les paliers (mise en demeure comprise)."""
-    return relance_auto_active() and a.file == "recouvrement"
+    """Message envoyé sans humain : relance de paiement (tous paliers), renouvellement, relance de devis, devis
+    rédigé par l'ADV. Un devis chiffré par l'IA attend toujours un humain."""
+    return file_auto(a.file) and _devis_ia(a) is None
 
 
 # ------------------------------------------------------------------ lecture
 
 @router.get("/api/actions", response_model=list[Action])
 def list_actions(file: str, limit: int = 50, statut: str = "a_faire") -> list[Action]:
-    """Une file, dans l'ordre du moteur. statut=a_faire (défaut), envoye, ignore, ou tout."""
+    """Une file, dans l'ordre du moteur. statut=a_faire (défaut), envoye, ignore, ou tout.
+    statut=tout sur une file automatique : messages partis d'abord, puis ceux à venir, puis les exclus."""
     if file not in FILES:
         raise HTTPException(400, f"Unknown queue: {file}. Queues: {', '.join(FILES)}.")
     acts = _queue(file)
     if statut != "tout":
         acts = [a for a in acts if a.statut == statut]
+    elif file_auto(file):  # à valider par un humain, puis partis, puis à venir seuls, puis exclus
+        rang = {"envoye": 1, "ignore": 3}
+        acts = sorted(acts, key=lambda a: rang.get(a.statut, 2 if part_seule(a) else 0))
     if statut == "a_faire":
         acts = [a for a in acts if not part_seule(a)]
-    return acts[:max(1, min(limit, 500))]
+    return [a.model_copy(update={"auto": part_seule(a)}) for a in acts[:max(1, min(limit, 500))]]
 
 
 @router.get("/api/queues")
@@ -121,16 +140,33 @@ def queues() -> list[dict]:
         tous = [a for a in _queue(f) if a.statut == "a_faire"]
         acts = [a for a in tous if not part_seule(a)]
         out.append({"file": f, "nb": len(acts), "montant_eur": round(sum(a.montant_eur for a in acts), 2),
-                    "validation": sum(1 for a in acts if validation_requise(a)), "auto": len(tous) - len(acts)})
+                    "validation": sum(1 for a in acts if validation_requise(a)), "auto": len(tous) - len(acts),
+                    "automatique": file_auto(f), "total": len(_queue(f))})
     return out
 
 
 @router.get("/api/actions/{action_id}/rules")
 def action_rules(action_id: str) -> dict:
     """Ce que l'interface doit savoir avant l'envoi : palier, validation humaine requise."""
+    from backend.api import relances  # import tardif : relances importe ce module
+
     a = _find(action_id)
     return {"palier": _palier(a), "jours_retard": _jours_retard(a) if a.file == "recouvrement" else None,
-            "validation_requise": validation_requise(a), "destinataire_prevu": a.client.email}
+            "validation_requise": None if part_seule(a) else validation_requise(a),
+            "destinataire_prevu": a.client.email, "automatique": part_seule(a), "auto": relances.apercu(a),
+            "modele": modele_devis_ia(a)}
+
+
+def modele_devis_ia(a: Action) -> str | None:
+    """E-mail fixe d'un devis chiffré par l'IA, prêt à valider (le lien d'acceptation est ajouté à l'envoi)."""
+    q = _devis_ia(a)
+    if q is None or a.statut != "a_faire":
+        return None
+    return (f"Subject: Your Brévane quote {q.id}\n\nHello,\n\nAs discussed, here is your quote {q.id}: "
+            f"{_eur(q.total_ht)} excl. VAT, {_eur(q.total_ttc)} incl. VAT."
+            + (" Equipment replacement prices are an estimate, confirmed after a site visit." if q.estimation else "")
+            + "\n\nYou can review and accept it in one click with the link below. For any question, just reply "
+            "to this e-mail.\n\nKind regards,\nSales administration, Brévane")
 
 
 # ------------------------------------------------------------------ brouillon
@@ -146,6 +182,9 @@ _TON = {
     "renouvellements": (
         "Maintenance contract renewal offer before it expires: thank the customer, recall the plan and the annual "
         "price, the expiry date, and the recommended plan if it differs."),
+    "relances": (
+        "Friendly follow-up on a quote sent and still unanswered: recall what it covers, the amount excl. VAT, the "
+        "date it was sent and how long it stays valid; if it has expired, offer an updated quote."),
     "factures": (
         "Sending a service invoice: recall the date and nature of the visit, the total excl. VAT, the total "
         "incl. VAT and the payment due date from the context, and say the detailed invoice can be viewed through "
@@ -257,7 +296,7 @@ async def send(action_id: str, body: Envoi | None = None) -> OutboxMessage:
     motif = validation_requise(a)
     if motif and not (body.valide_par or "").strip():
         raise HTTPException(409, f"Human approval required ({motif}): enter your name to send.")
-    texte = (body.message or a.message or "").strip()
+    texte = (body.message or a.message or modele_devis_ia(a) or "").strip()
     if not texte:
         raise HTTPException(400, "Prepare or type the message before sending.")
     b = _split(texte, a)

@@ -58,10 +58,10 @@ def test_contract_note_shows_spend_outside_contract(data):
     assert "spent without contract over 12 months: €171.00" in q.note
 
 
-def test_small_quote_is_sent_large_is_held(data):
+def test_every_ai_quote_waits_for_a_human(data):
     small = price_quote(data, "CLI-10008", "reparation", KB, "EQ-100040", [], 1.0)
     large = price_quote(data, "CLI-10008", "reparation", KB, "EQ-100040", ["COMP-POL-100"] * 2, 1.0)
-    assert small.statut == "envoye" and large.statut == "a_valider"
+    assert small.statut == large.statut == "a_valider"
 
 
 def test_unknown_client_raises(data):

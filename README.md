@@ -1,6 +1,6 @@
 # Brévane 2.0 — the office that keeps running when nobody can pick up
 
-> **Pitch:** the court administrator refused the two hires Brévane asked for. So the employees' app now does the work they had no time for. An AI answers the overflow phone line when every advisor is busy and leaves a ready-to-use call-back card. It drafts replies to customer e-mails. Every morning, a rules engine builds the sales-admin queues on Brévane's real Paris and Lyon data: invoices to issue, payment reminders, contract renewals, quotes to send. Payment reminders go out on their own. **The AI understands and writes; every amount, date and contract status comes from the engine.**
+> **Pitch:** the court administrator refused the two hires Brévane asked for. So the employees' app now does the work they had no time for. An AI answers the overflow phone line when every advisor is busy and leaves a ready-to-use call-back card. It drafts replies to customer e-mails. Every morning, a rules engine builds the sales-admin queues on Brévane's real Paris and Lyon data: invoices to issue, payment reminders, contract renewals, quotes to send, quote follow-ups. Payment reminders, renewal offers, quote follow-ups and the quotes written by the team go out on their own; a quote priced by the AI waits for a person to approve it. **The AI understands and writes; every amount, date and contract status comes from the engine.**
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@
 
 ![AI orchestration chart: how we built it with AI, and how AI runs inside the product](docs/assets/ai-orchestration-chart.png)
 
-> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, **Checks & warranties**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
+> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, **Checks & warranties**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, **Quote follow-ups**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
 
 ---
 
@@ -49,12 +49,14 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
    |---|---:|---:|---|
    | Invoices to issue before the 6-week limit | 305 | €64,230 excl. VAT | employee, after reading the draft |
    | Collections (overdue, never-reminded first) | 2,339 at startup | €1.94M incl. VAT | **automatic**, by batches, every stage including formal notice |
-   | Contract renewals within 90 days | 75 | €98,810/year | employee |
-   | Quotes waiting to be sent | 34 | €527,645 excl. VAT | employee; a name is required above €1,500 excl. VAT |
+   | Contract renewals within 90 days | 75 | €98,810/year | **automatic**, 60 days before expiry |
+   | Quotes to send | 34 + the AI's quotes | €527,645 excl. VAT | **automatic** for the quotes written by the team; a quote priced by the AI goes out once a person approves it |
+   | Quote follow-ups (sent, no answer) | 78 | €692,184 excl. VAT | **automatic**, 7 days after sending |
 
-   The collections figures go down as the automatic batches go out: the morning brief shows the live count and amount.
+   The figures of the automatic queues go down as the batches go out: the morning brief shows the live count and amount.
 
-   - **Automatic payment reminders**: fixed templates filled with the engine's figures (no free text, so nothing to reread and no invented amount), one tone per stage (courteous, reminder, phone call, formal notice), sent in batches of `RELANCE_AUTO_LOT` every `RELANCE_AUTO_INTERVALLE_MIN` minutes. Only the formal notice cites the €40 fixed recovery fee and article L441-10 of the French Commercial Code. `RELANCE_AUTO=0` puts reminders back in the queue, where a formal notice then needs the validator's name.
+   - **Automatic messages**: fixed templates filled with the engine's figures (no free text, so nothing to reread and no invented amount), sent in batches of `RELANCE_AUTO_LOT` every `RELANCE_AUTO_INTERVALLE_MIN` minutes, taking turns between queues. Payment reminders have one tone per stage (courteous, reminder, phone call, formal notice); only the formal notice cites the €40 fixed recovery fee and article L441-10 of the French Commercial Code. A renewal offer recalls the plan, the annual price and the expiry date, and suggests Confort when breakdowns made Essentiel costly, without quoting a price. A quote follow-up recalls the amount and the validity date, or offers an updated quote once it has expired. A message whose date has not come yet is shown as scheduled. Each automatic queue lists what went out (« Sent automatically », with the exact e-mail), what is coming (with its send date and exact text) and what was excluded (« Don't send »). `RELANCE_AUTO=0` puts everything back in the manual queues, where a formal notice then needs the validator's name.
+   - **Quotes priced by the AI** (phone, e-mail, chat) are never sent by the AI: each waits in **Quotes to send** with a ready e-mail; a person types their name and clicks **Approve and send**, and the quote leaves with its one-click acceptance link.
    - **Invoices**: each card has a real invoice page (`/facture/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
    - **Prepare message** asks the LLM for a draft that may only use the card's figures; the same amount guard as the agent blocks anything else.
 5. **Shared state:** when a customer says "I paid" or "I dispute this invoice", the agent pauses or freezes the reminder, and the invoice leaves the collection queue at once. A dispute opens a ticket for accounting and never promises a credit note.
@@ -70,7 +72,7 @@ Open **[the live app](https://brevane-production.up.railway.app)**.
 2. **Planning** → Thu 3 → "Only visits that need attention" → a visit whose part is not in stock, with the warehouse and van counts.
 3. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 4. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
-5. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
+5. **Renewals** (or Collections, Quote follow-ups, Quotes to send) → the panel on top counts what went out on its own and when the next batch leaves → open a « Sent automatically » row to read the exact e-mail, or an « Automatic » row to see the message and its send date.
 6. **Morning brief** → what the AI handled, what waits for a human, today's risks, and what the managers said in their interviews against what the data shows → **Send to management** (to the demo inbox).
 7. **Phone** (green button, bottom left) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
 
@@ -126,7 +128,7 @@ flowchart LR
     end
     subgraph V["4 · Verification"]
         direction TB
-        TDD["183 pytest tests<br/>966 invoices / €800,434<br/>DSO 72 d · 65 renewals / €85,220<br/>invoice page total = engine amount"]
+        TDD["193 pytest tests<br/>966 invoices / €800,434<br/>DSO 72 d · 65 renewals / €85,220<br/>invoice page total = engine amount"]
         TDD --> BUG["A failing test caught a data bug<br/>duplicated row: 109 bills, not 110"]
         BENCH["LLM benchmark on real tool calls<br/>latency + free quotas<br/>→ Gemini, NVIDIA NIM, Groq"]
         UI["Headless Chrome checks<br/>desktop and 390 px"]
@@ -141,20 +143,22 @@ Purple: LLM. Green: a human. Grey: deterministic code, no AI.
 
 ```mermaid
 flowchart TD
-    DATA["Brévane data, loaded at startup<br/>Paris: Sellsy · Sage · Lyon: EBP · planning · stock · fleet"] --> ENG["Deterministic rules engine (Python, no AI)<br/>client identity · contract scope · 2026 price grid<br/>6-week billing · reminder stages · renewals · leak checks"]
+    DATA["Brévane data, loaded at startup<br/>Paris: Sellsy · Sage · Lyon: EBP · planning · stock · fleet"] --> ENG["Deterministic rules engine (Python, no AI)<br/>client identity · contract scope · 2026 price grid<br/>6-week billing · reminder stages · renewals · quote follow-ups · leak checks"]
     subgraph AG["Customer agent"]
         CH["Overflow phone line (Vapi) · customer e-mails"] --> LLM["LLM + 15 tools<br/>Gemini flash-lite → NVIDIA Nemotron → Groq gpt-oss<br/>next provider on quota · Claude when a key is set"]
         LLM --> GUARD["Amount guard<br/>a euro amount no tool returned → blocked, ticket to a human"]
     end
     subgraph CO["Morning work"]
-        Q["Queues: invoices · collections · renewals · quotes"]
-        Q --> AUTO["Automatic payment reminders<br/>fixed templates, engine figures only, no LLM"]
-        Q --> DRAFT["LLM drafts the e-mail<br/>card figures only, same guard"]
-        DRAFT --> HUMAN["Employee rereads and sends<br/>name required for a quote above €1,500"]
+        Q["Queues: invoices · collections · renewals<br/>quotes · quote follow-ups"]
+        Q --> AUTO["Automatic batches, no LLM, no click<br/>payment reminders incl. formal notice · renewal offers D-60<br/>quote follow-ups D+7 · quotes written by the team"]
+        Q --> DRAFT["Invoices to issue: LLM drafts the e-mail<br/>card figures only, same guard"]
+        DRAFT --> HUMAN["Employee rereads and sends"]
+        AIQ["Quote priced by the AI<br/>never sent by the AI"] --> APPROVE["A person approves it (name required)<br/>sent with its acceptance link"]
     end
     ENG -- "tool results" --> LLM
     ENG --> Q
     ENG --> FILE["Customer file · planning + parts · leak checks<br/>warranty claims · invoice pages · morning brief"]
+    LLM -- "creer_devis" --> AIQ
     LLM -. "payment announced · invoice disputed · quote prioritised" .-> Q
     GUARD --> CB["Call-back card: summary · transcript · prepared quote"]
     CB --> ADV["Advisor calls back"]
@@ -162,16 +166,17 @@ flowchart TD
     MAILD --> OUT["Outbox → demo inbox (Resend)<br/>never a real customer"]
     HUMAN --> OUT
     AUTO --> OUT
+    APPROVE --> OUT
     CB --> VOL[("Railway volume<br/>call-backs · messages · quotes · queue state")]
     OUT --> VOL
     classDef ai fill:#EDE7F6,stroke:#7E57C2,color:#311B92
     classDef human fill:#E8F5E9,stroke:#43A047,color:#1B5E20
     class LLM,DRAFT ai
-    class HUMAN,MAILD,ADV human
+    class HUMAN,MAILD,ADV,APPROVE human
 ```
 
 **Key choices:**
-- **Models and roles:** Claude Code with Claude Opus for research, planning, coding and review, in parallel sessions plus subagents. At runtime the LLM only understands and writes: tool calls go to the engine, and a guard rejects any euro amount that no tool returned. Payment reminders use no LLM at all. Free OpenAI-compatible providers (Gemini, NVIDIA NIM, Groq) chain automatically when one hits its quota; we picked the models by measuring real tool calls, not by reputation.
+- **Models and roles:** Claude Code with Claude Opus for research, planning, coding and review, in parallel sessions plus subagents. At runtime the LLM only understands and writes: tool calls go to the engine, and a guard rejects any euro amount that no tool returned. Automatic messages (payment reminders, renewal offers, quote follow-ups, the team's quotes) use no LLM at all. Free OpenAI-compatible providers (Gemini, NVIDIA NIM, Groq) chain automatically when one hits its quota; we picked the models by measuring real tool calls, not by reputation.
 - **Orchestration:** a written plan with a shared data contract let the two builders and three subagents work in parallel; file ownership was explicit to limit conflicts.
 - **Verification:** tests were written first from the knowledge-base figures; when a number did not match (110 vs 109 bills), we traced it to a duplicated row in `interventions_idf.csv` instead of adjusting the test.
 
@@ -190,7 +195,7 @@ flowchart TD
 ```bash
 cp .env.example .env            # add at least one LLM key (GEMINI_API_KEY, NVIDIA_API_KEY or GROQ_API_KEY)
 uv sync
-uv run pytest -q                # 183 tests, no network
+uv run pytest -q                # 193 tests, no network
 uv run uvicorn backend.app:app --reload --port 8000
 # in another terminal, for the front with hot reload:
 pnpm --dir frontend install && API_TARGET=http://localhost:8000 pnpm --dir frontend dev
@@ -215,7 +220,8 @@ Deploy: `scripts/deploy_railway.sh` (Railway CLI, builds the `Dockerfile`).
 ### Known limits
 
 - Free LLM tiers have quotas; when every provider is out, the agent says so and hands over to a human with a ticket.
-- Call-back cards, sent messages, created quotes, tickets and queue states are saved on a Railway volume (`STATE_DIR`, written within 5 seconds of a change and on shutdown) and reloaded at startup, so a redeploy loses nothing. The demo date is fixed to December 1, 2026.
+- Call-back cards, sent messages, created quotes, tickets and queue states are saved on a Railway volume (`STATE_DIR`, written within 5 seconds of a change and on shutdown) and reloaded at startup, so a redeploy loses nothing. The demo date is fixed to December 1, 2026, so renewal offers and quote follow-ups dated after it stay « scheduled ».
+- Every automatic message goes to the demo inbox: with Resend's free tier (about 100 e-mails a day), keep `RELANCE_AUTO_LOT` small and `RELANCE_AUTO_INTERVALLE_MIN` long.
 - The phone line needs a Vapi account (public key, assistant, number); without it the phone button stays hidden. A real switchboard would forward calls to it only when every advisor is busy.
 - The customer e-mails, company names and technicians' reports are Brévane's own data and stay in French; everything the app writes is in English.
 

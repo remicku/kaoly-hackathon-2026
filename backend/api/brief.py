@@ -19,7 +19,8 @@ from backend.models import OutboxMessage
 router = APIRouter()
 
 DESTINATAIRE = "direction@brevane-fc.fr"  # destinataire prévu ; l'outbox le remplace toujours par l'adresse démo
-_FILE_KIND = {"rec": "payment reminders", "ren": "renewal offers", "fac": "invoices", "dev": "quotes"}
+_FILE_KIND = {"rec": "payment reminders", "ren": "renewal offers", "fac": "invoices", "dev": "quotes",
+              "rel": "quote follow-ups"}
 _LAST_SEND = [0.0]
 MIN_INTERVAL_S = 60  # un brief par minute au plus (protège le quota d'envoi)
 
@@ -59,10 +60,11 @@ def _activite() -> list[str]:
     else:
         lines.append("No message sent in the last 24 hours.")
     if cockpit.relance_auto_active():
+        from backend.api import relances  # import tardif : relances importe cockpit
+
         auto = sum(1 for m in sent if getattr(m, "auto", False))
-        attente = sum(1 for a in cockpit._queue("recouvrement") if a.statut == "a_faire")
-        lines.append(f"Automatic payment reminders: {_n(auto)} sent, {_n(attente)} waiting for the next "
-                     "batches.")
+        lines.append(f"Automatic payment reminders, renewal offers, quotes and quote follow-ups: {_n(auto)} sent, "
+                     f"{_n(len(relances.en_attente()))} waiting for the next batches.")
     echecs = sum(1 for m in outbox.OUTBOX if not m.livre and m.envoye_le.replace(tzinfo=None) >= since)
     if echecs:
         lines.append(f"Messages that failed to send, to check: {echecs}.")
@@ -72,12 +74,12 @@ def _activite() -> list[str]:
 def _a_decider() -> list[str]:
     rec = [a for a in cockpit._queue("recouvrement") if a.statut == "a_faire" and not cockpit.part_seule(a)]
     med = [a for a in rec if cockpit._palier(a) == "mise_en_demeure"]
-    dev = [a for a in cockpit._queue("devis") if a.statut == "a_faire" and cockpit.validation_requise(a)]
+    dev = [a for a in cockpit._queue("devis")
+           if a.statut == "a_faire" and not cockpit.part_seule(a) and cockpit.validation_requise(a)]
     a_rappeler = sum(1 for r in callbacks.RAPPELS.values() if r.statut == "a_rappeler")
     lines = [f"Formal notices ready, to be approved by name: {_n(len(med))} ({_eur(sum(a.montant_eur for a in med))} incl. VAT)."
              ] if med else []
-    lines += [f"Quotes above {_eur(config.QUOTE_AUTO_SEND_MAX_HT)} excl. VAT to approve: {len(dev)} "
-             f"({_eur(sum(a.montant_eur for a in dev))} excl. VAT)."]
+    lines += [f"Quotes to approve before sending: {len(dev)} ({_eur(sum(a.montant_eur for a in dev))} excl. VAT)."]
     if a_rappeler:
         lines.append(f"Customers to call back: {a_rappeler}.")
     return lines
@@ -118,7 +120,8 @@ def _risques(today: D.date) -> list[str]:
 def _files() -> list[str]:
     out = []
     labels = {"factures": ("Invoices to issue", "excl. VAT"), "recouvrement": ("Collection", "incl. VAT"),
-              "renouvellements": ("Renewals within 90 days", "a year"), "devis": ("Quotes to send", "excl. VAT")}
+              "renouvellements": ("Renewals within 90 days", "a year"), "devis": ("Quotes to send", "excl. VAT"),
+              "relances": ("Quote follow-ups", "excl. VAT")}
     for q in cockpit.queues():
         label, unit = labels[q["file"]]
         line = f"{label}: {_n(q['nb'])} for a human ({_eur(q['montant_eur'])} {unit})"
@@ -138,14 +141,15 @@ def _donnees(today: D.date) -> dict:
     rec_all = [a for a in cockpit._queue("recouvrement") if a.statut == "a_faire"]
     rec_humain = [a for a in rec_all if not cockpit.part_seule(a)]
     med = [a for a in rec_humain if cockpit._palier(a) == "mise_en_demeure"]
-    dev = [a for a in cockpit._queue("devis") if a.statut == "a_faire" and cockpit.validation_requise(a)]
+    dev = [a for a in cockpit._queue("devis")
+           if a.statut == "a_faire" and not cockpit.part_seule(a) and cockpit.validation_requise(a)]
     decisions = []
     if med:
         decisions.append({"titre": "Formal notices to approve by name", "nb": len(med),
                           "montant_eur": round(sum(a.montant_eur for a in med), 2), "unite": "incl. VAT",
                           "lien": "/travail/recouvrement"})
     if dev:
-        decisions.append({"titre": f"Quotes above {_eur(config.QUOTE_AUTO_SEND_MAX_HT)} to approve", "nb": len(dev),
+        decisions.append({"titre": "Quotes to approve before sending", "nb": len(dev),
                           "montant_eur": round(sum(a.montant_eur for a in dev), 2), "unite": "excl. VAT",
                           "lien": "/travail/devis"})
     a_rappeler = sum(1 for r in callbacks.RAPPELS.values() if r.statut == "a_rappeler")

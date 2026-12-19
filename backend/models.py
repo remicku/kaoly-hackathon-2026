@@ -57,6 +57,7 @@ class Action(BaseModel):
     raison: str
     statut: Literal["a_faire", "envoye", "ignore"] = "a_faire"
     message: str | None = None
+    auto: bool = False  # part seule (boucle automatique), sans validation humaine
 
 
 class OutboxMessage(BaseModel):

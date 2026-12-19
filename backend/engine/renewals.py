@@ -39,6 +39,11 @@ def _breakdowns_12_months(d: BrevaneData, today: D.date) -> C.Counter:
     return cnt
 
 
+def send_date(a: Action) -> D.date:
+    """Date d'envoi de la proposition : J−60 avant l'échéance."""
+    return a.echeance - D.timedelta(days=SEND_BEFORE_DAYS)
+
+
 def renewal_actions(d: BrevaneData, today: D.date, within_days: int = 90) -> list[Action]:
     """Contrats actifs à reconduction expresse dont l'échéance tombe dans `within_days` jours."""
     breakdowns: C.Counter | None = None
@@ -77,7 +82,8 @@ def renewal_actions(d: BrevaneData, today: D.date, within_days: int = 90) -> lis
             titre=titre,
             montant_eur=float(c["prix_annuel_ht"]),
             echeance=echeance,
-            sources={"contrat": c["contrat_id"]},
+            sources={"contrat": c["contrat_id"], "formule": c["formule"],
+                     **({"formule_recommandee": "Confort"} if upgrade else {})},
             raison=raison,
         ))
     out.sort(key=lambda a: (a.echeance, a.sources["contrat"]))

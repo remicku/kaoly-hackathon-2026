@@ -243,8 +243,8 @@ async def chercher_pieces(recherche: str, equipement_id: str = "") -> str:
 
 async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces: str = "", heures: float = 1.0,
                       formule: str = "Confort") -> str:
-    """Crée un devis chiffré par le moteur de règles. Sous 1 500 € HT il part tout de suite au client ;
-    au-dessus, il part en validation à l'ADV (annoncez-le au client). Donnez au client le total renvoyé.
+    """Crée un devis chiffré par le moteur de règles. Il n'est jamais envoyé directement : l'ADV le vérifie, le
+    valide et l'envoie par e-mail (annoncez-le au client). Donnez au client le total renvoyé.
 
     Args:
         client_id: Identifiant du client.
@@ -262,7 +262,6 @@ async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces
         return _out("creer_devis", {"erreur": "type attendu : reparation, contrat ou remplacement"})
     try:
         from backend.engine.quotes import price_quote, save_quote
-        from backend.outbox import send
     except ImportError:
         return _not_available("creer_devis", "le chiffrage des devis")
     refs = [p.strip().upper() for p in pieces.split(",") if p.strip()]
@@ -273,30 +272,13 @@ async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces
         q = price_quote(d, client_id, type, _today(), equipement_id, refs, heures, formule)
     except ValueError as e:  # formule inconnue, remplacement sans devis comparable… : le modèle doit le dire
         return _out("creer_devis", {"erreur": str(e)})
-    envoi = None
-    if CANAL.get() == "telephone":  # appel pris en débordement : le conseiller envoie après son rappel
-        q.statut = "a_valider"
-        save_quote(q)
-        return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": None,
-                                    "message": "devis préparé pour le conseiller, qui l'enverra après son rappel"})
-    if q.total_ht <= config.QUOTE_AUTO_SEND_MAX_HT:
-        lien = f"{config.PUBLIC_URL}/devis/{q.id}"
-        corps = (f"Bonjour,\n\nVoici votre devis {q.id} : {q.total_ht:.2f} € HT, {q.total_ttc:.2f} € TTC.\n"
-                 f"Consultez-le et acceptez-le en un clic : {lien}\n\nLe service client Brévane")
-        msg = await send("email", ref.email or "", f"Votre devis Brévane {q.id}", corps)
-        envoi = {"canal": msg.canal, "livre": msg.livre, "destinataire_demo": msg.destinataire_demo, "erreur": msg.erreur}
-        # E-mail non parti : jamais « envoyé » ; le devis passe dans la file ADV pour qu'un humain l'envoie.
-        q.statut = "envoye" if msg.livre else "a_valider"
-    else:
-        q.statut = "a_valider"
+    # Un devis de l'IA ne part jamais seul : il attend la validation d'un humain dans le cockpit, qui l'envoie.
+    q.statut = "a_valider"
     save_quote(q)
-    if envoi is None:
-        message = "devis au-dessus de 1 500 € HT : validation par l'ADV avant envoi"
-    elif envoi["livre"]:
-        message = "devis envoyé au client par e-mail"
-    else:
-        message = "l'e-mail au client n'a pas pu partir : devis transmis à l'ADV, qui l'enverra"
-    return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": envoi, "message": message})
+    message = ("devis préparé pour le conseiller, qui le validera et l'enverra après son rappel"
+               if CANAL.get() == "telephone" else
+               "devis préparé : l'ADV le vérifie et l'envoie par e-mail aujourd'hui")
+    return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": None, "message": message})
 
 
 async def statut_devis(client_id: str, devis_id: str = "") -> str:

@@ -36,9 +36,9 @@ def test_formal_notice_needs_human(client):
     assert client.post(f"/api/actions/{a['id']}/send", json={}).status_code == 409
 
 
-def test_queues_cover_four_files_with_counts(client):
+def test_queues_cover_all_files_with_counts(client):
     q = {x["file"]: x for x in client.get("/api/queues").json()}
-    assert set(q) == {"factures", "recouvrement", "renouvellements", "devis"}
+    assert set(q) == {"factures", "recouvrement", "renouvellements", "devis", "relances"}
     assert all(x["nb"] > 0 and x["montant_eur"] > 0 for x in q.values())
 
 

@@ -180,9 +180,9 @@ def price_quote(d: BrevaneData, client_id: str, type: QuoteType, today: D.date, 
                 pieces: list[str] = [], heures: float = 1.0, formule: str = "Confort") -> Quote:
     """Chiffre un devis client depuis les données (jamais depuis le LLM).
 
-    `statut` : « a_valider » au-dessus de config.QUOTE_AUTO_SEND_MAX_HT (validation ADV), sinon « envoye »
-    (l'appelant envoie aussitôt le lien /devis/{id}). Lève ValueError si le client, la pièce ou la formule
-    est inconnu. Le devis n'est pas stocké : appeler save_quote().
+    `statut` : toujours « a_valider » : un devis chiffré à la demande de l'IA ne part qu'après validation humaine
+    dans le cockpit, qui l'envoie. Lève ValueError si le client, la pièce ou la formule est inconnu.
+    Le devis n'est pas stocké : appeler save_quote().
     """
     client = _client(d, client_id)
     if type == "reparation":
@@ -198,7 +198,7 @@ def price_quote(d: BrevaneData, client_id: str, type: QuoteType, today: D.date, 
     return Quote(
         id="DQ-" + uuid.uuid4().hex[:8].upper(), client=client, type=type, lignes=lignes,
         total_ht=total_ht, tva=_r(total_ttc - total_ht), total_ttc=total_ttc, estimation=estimation, note=note,
-        statut="a_valider" if total_ht > config.QUOTE_AUTO_SEND_MAX_HT else "envoye",
+        statut="a_valider",
         cree_le=D.datetime.combine(today, D.datetime.now().time()).replace(microsecond=0),
     )
 
@@ -246,12 +246,8 @@ def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
             titre=f"Approve the {TYPE_LABEL[q.type]} quote ({_eur(q.total_ht)} excl. VAT)",
             montant_eur=q.total_ht, echeance=limite or q.cree_le.date() + D.timedelta(days=DELAI_ENVOI_JOURS),
             sources={"devis": q.id, "page": f"/devis/{q.id}", "lignes": " ; ".join(line.source for line in q.lignes)},
-            raison=(f"Quote priced by the agent on {q.cree_le:%b %-d, %Y} at the customer's request, "
-                    + (f"above the automatic sending threshold ({_eur(config.QUOTE_AUTO_SEND_MAX_HT)} excl. VAT): "
-                       "sales admin approval before sending." if q.total_ht > config.QUOTE_AUTO_SEND_MAX_HT else
-                       "below the automatic sending threshold, but the e-mail to the customer could not be sent: "
-                       "sales admin to send it.")
-                    + (" Estimate." if q.estimation else "")),
+            raison=(f"Quote priced by the AI on {q.cree_le:%b %-d, %Y} at the customer's request: it goes out as "
+                    "soon as a person has checked and approved it." + (" Estimate." if q.estimation else "")),
         ))
     for r in d.devis:
         if r["statut"] != "a_envoyer":
@@ -262,7 +258,7 @@ def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
             continue
         waited = (today - asked).days
         limite = _priority(r["devis_id"])
-        sources = {"devis": r["devis_id"], "fichier": "commerce/devis.csv"}
+        sources = {"devis": r["devis_id"], "objet": r["objet"], "fichier": "commerce/devis.csv"}
         if r["intervention_liee"]:
             sources["intervention"] = r["intervention_liee"]
         raison = (f"Requested on {asked:%b %-d, %Y} ({'source: ' + r['origine'] if r['origine'] else 'request'}), "
@@ -280,3 +276,37 @@ def quote_actions(d: BrevaneData, today: D.date) -> list[Action]:
     prio = [a for a in actions if _priority(a.sources["devis"])]
     prio.sort(key=lambda a: _priority(a.sources["devis"]))
     return prio + [a for a in actions if not _priority(a.sources["devis"])]
+
+
+# ---------------------------------------------------------------- relances de devis
+FOLLOWUP_AFTER_DAYS = 7  # première relance une semaine après l'envoi
+
+
+def followup_actions(d: BrevaneData, today: D.date) -> list[Action]:
+    """Devis envoyés restés sans réponse (`devis.csv`, statut en_attente) : une relance chacun.
+
+    `echeance` = date de la relance (envoi + 7 jours) ; au-delà des 30 jours de validité, la relance propose un
+    devis actualisé. Les plus anciens d'abord."""
+    out = []
+    for r in d.devis:
+        if r["statut"] != "en_attente":
+            continue
+        sent = day(r["date_envoi"])
+        client = get_client(d, r["client_ref"])
+        if sent is None or sent > today or client is None:
+            continue
+        expires = sent + D.timedelta(days=VALIDITE_JOURS)
+        relance = sent + D.timedelta(days=FOLLOWUP_AFTER_DAYS)
+        waited = (today - sent).days
+        raison = (f"Sent on {sent:%b %-d, %Y}, no answer for {waited} day{'s' if waited != 1 else ''}. "
+                  + (f"Expired on {expires:%b %-d, %Y}: offer an updated quote." if expires < today else
+                     f"Valid until {expires:%b %-d, %Y}."))
+        out.append(Action(
+            id=f"rel-{r['devis_id']}", file="relances", client=client,
+            titre=f"Follow up on the quote \"{r['objet']}\"", montant_eur=_r(num(r["montant_ht"]) or 0.0),
+            echeance=relance, raison=raison,
+            sources={"devis": r["devis_id"], "objet": r["objet"], "envoye_le": sent.isoformat(),
+                     "valable_jusqu_au": expires.isoformat(), "fichier": "commerce/devis.csv"},
+        ))
+    out.sort(key=lambda a: (a.echeance, a.sources["devis"]))
+    return out
