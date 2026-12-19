@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { post } from "../api";
 import type { AgentReply, ClientRef, Quote } from "../types";
-import { QUOTE_STATUS, toolLabel } from "./labels";
+import { CLIENT_QUOTE_LABELS, label } from "../labels";
 import { newSessionId } from "./session";
 import { useVoice } from "./useVoice";
 
@@ -140,7 +140,7 @@ export default function Chat({ client }: { client: DemoClient | null }) {
                 <span className="ag-devis-montant">
                   {eur.format(b.devis.total_ht)} HT · {eur.format(b.devis.total_ttc)} TTC
                 </span>
-                {QUOTE_STATUS[b.devis.statut] && <span className="ag-devis-statut">{QUOTE_STATUS[b.devis.statut]}</span>}
+                <span className="ag-devis-statut">{CLIENT_QUOTE_LABELS[b.devis.statut] ?? label(b.devis.statut)}</span>
                 <span className="ag-devis-lien">Voir le devis</span>
               </a>
             )}
@@ -148,7 +148,7 @@ export default function Chat({ client }: { client: DemoClient | null }) {
             {b.outils && b.outils.length > 0 && (
               <p className="ag-outils">
                 <span className="ag-outils-titre">Vérifié dans les données :</span>{" "}
-                {[...new Set(b.outils)].map(toolLabel).join(" · ")}
+                {[...new Set(b.outils)].map((o) => label(o)).join(" · ")}
               </p>
             )}
           </div>

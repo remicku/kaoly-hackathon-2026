@@ -266,21 +266,29 @@ async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces
     unknown = [p for p in refs if p not in d.cat]
     if unknown:
         return _out("creer_devis", {"erreur": f"références inconnues : {', '.join(unknown)} (utilisez chercher_pieces)"})
-    q = price_quote(d, client_id, type, _today(), equipement_id, refs, heures, formule)
+    try:
+        q = price_quote(d, client_id, type, _today(), equipement_id, refs, heures, formule)
+    except ValueError as e:  # formule inconnue, remplacement sans devis comparable… : le modèle doit le dire
+        return _out("creer_devis", {"erreur": str(e)})
     envoi = None
     if q.total_ht <= config.QUOTE_AUTO_SEND_MAX_HT:
-        q.statut = "envoye"
         lien = f"{config.PUBLIC_URL}/devis/{q.id}"
         corps = (f"Bonjour,\n\nVoici votre devis {q.id} : {q.total_ht:.2f} € HT, {q.total_ttc:.2f} € TTC.\n"
                  f"Consultez-le et acceptez-le en un clic : {lien}\n\nLe service client Brévane")
         msg = await send("email", ref.email or "", f"Votre devis Brévane {q.id}", corps)
         envoi = {"canal": msg.canal, "livre": msg.livre, "destinataire_demo": msg.destinataire_demo, "erreur": msg.erreur}
+        # E-mail non parti : jamais « envoyé » ; le devis passe dans la file ADV pour qu'un humain l'envoie.
+        q.statut = "envoye" if msg.livre else "a_valider"
     else:
         q.statut = "a_valider"
     save_quote(q)
-    return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": envoi,
-                                "message": "devis envoyé au client" if envoi else
-                                "devis au-dessus de 1 500 € HT : validation par l'ADV avant envoi"})
+    if envoi is None:
+        message = "devis au-dessus de 1 500 € HT : validation par l'ADV avant envoi"
+    elif envoi["livre"]:
+        message = "devis envoyé au client par e-mail"
+    else:
+        message = "l'e-mail au client n'a pas pu partir : devis transmis à l'ADV, qui l'enverra"
+    return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": envoi, "message": message})
 
 
 async def statut_devis(client_id: str, devis_id: str = "") -> str:

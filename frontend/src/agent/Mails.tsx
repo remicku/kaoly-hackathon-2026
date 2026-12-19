@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { get, post } from "../api";
 import type { AgentReply, OutboxMessage } from "../types";
 import { newSessionId } from "./session";
-import { toolLabel } from "./labels";
+import { label } from "../labels";
 
 type DemoEmail = {
   id: string;
@@ -95,7 +95,7 @@ function MailCard({ mail }: { mail: DemoEmail }) {
           {outils.length > 0 && (
             <p className="ag-outils">
               <span className="ag-outils-titre">Vérifié dans les données :</span>{" "}
-              {[...new Set(outils)].map(toolLabel).join(" · ")}
+              {[...new Set(outils)].map((o) => label(o)).join(" · ")}
             </p>
           )}
           {resultat === null && (
