@@ -1,634 +1,634 @@
-# Base de connaissance — Brévane 2.0 (Kaoly Hackathon 2026)
+# Knowledge base: Brévane 2.0 (Kaoly Hackathon 2026)
 
-> Document d'équipe : tout ce qu'on sait sur le sujet, l'entreprise, les données, les problèmes chiffrés et les leviers.
-> **Chaque chiffre est reproductible** : `python3 research/audit_brevane.py [section]` (bibliothèque standard Python, ~4 s).
-> Sections du script : `validation facturation contrats service fluides garanties retours appels devis creances messageries organisation appli prospects`.
-> Données : export du 01/12/2026, historique 01/12/2024 → 30/11/2026 + semaine planifiée 01–05/12/2026. **100 % synthétiques** : ne jamais contacter une personne ou une entreprise du jeu de données.
-
----
-
-## 0. L'essentiel en 60 secondes
-
-- **Le sujet** : construire « Brévane 2.0 », un logiciel **déployé en ligne** qui change la façon dont tourne une PME française de 150 personnes en procédure de sauvegarde. Pas de catégories imposées. L'idée qui guide tout : *le technicien français qui ne parle pas anglais et répare des frigos depuis sa camionnette*.
-- **L'entreprise** : Brévane Froid & Cuisine, deux sites qui ne se parlent pas. **Paris** (Sellsy, Sage, appli terrain depuis juin 2025) et **Lyon** (EBP, **bons papier** ressaisis). **14,5 M€ de chiffre d'affaires**, une perte de 660 k€ prévue en 2026, ni embauche ni licenciement autorisés. Le tribunal attend **≈ 1 M€/an de résultat en plus** et de la trésorerie dès le 1er semestre 2027.
-- **Le constat central** : l'entreprise **connaît toutes ses règles** (tarifs, périmètre des contrats, garanties, contrôles des fluides, renouvellements). Mais **personne ne les applique au moment de l'action**, et chaque fuite d'argent vient de là. Brévane 2.0, c'est appliquer la bonne règle au bon moment, pour la personne qui agit.
-- **Comment l'information circule aujourd'hui** : ce sont **des humains qui servent de câbles** entre 6 outils qui ne communiquent pas. Ils recopient, téléphonent, écrivent sur Teams, ressaisissent dans Excel (§2.6). Le seul lien numérique est l'appli terrain parisienne, qui a réglé la facturation et **rien d'autre** (§6.13).
-- **Notre décision** : un **système unique** pour Paris et Lyon. L'appli du marché sert partout pour le compte-rendu, les photos et la signature. **Notre produit, c'est le cerveau derrière**, qui relie tout et déclenche les actions (§8.4).
-- **Les 5 chiffres les plus forts**, tous vérifiés :
-  1. **800 k€ de factures en retard jamais relancées**. Le délai de paiement réel est de **72 jours** (le directeur financier croit 50) ; revenir à 50 jours libérerait **≈ 1,06 M€** de trésorerie, une fois.
-  2. **Renouvellement des contrats** : **84 % avec la proposition, 33 % sans**. 173 contrats ont été perdus **sans que la proposition soit envoyée**, soit 237 k€/an. 65 contrats arrivent à échéance dans les 90 jours (85 k€/an).
-  3. **Contrôles réglementaires des fluides** : 3 552 équipements de clients sans contrat sont en retard ou jamais contrôlés. Cela représente **≈ 473 k€/an au tarif officiel**, et 1 084 appels réclament déjà une attestation.
-  4. **Interventions non facturées** : 9,3 % des interventions papier à Paris, 8,6 % à Lyon, **1,8 % avec l'appli**. **≈ 64 k€ sont encore facturables tout de suite** (interventions de moins de 6 semaines).
-  5. **Lyon facture à tort ses clients sous contrat** : 605 factures, 92 k€ HT, et **421 contestations** (100 % lyonnaises). Sur Teams, l'équipe demande **76 fois** « on facture le déplacement aux clients Confort ou pas ? ».
+> Team document: everything we know about the brief, the company, the data, the problems in figures and the levers.
+> **Every figure can be reproduced**: `python3 research/audit_brevane.py [section]` (Python standard library, ~4 s).
+> Script sections: `validation billing contracts service refrigerants warranties return_visits calls quotes receivables messaging organization field_app prospects`.
+> Data: export of 12/01/2026, history 12/01/2024 → 11/30/2026 + planned week 12/01–12/05/2026. **100% synthetic**: never contact a person or a company from the dataset.
 
 ---
 
-## 1. Le hackathon
+## 0. The essentials in 60 seconds
+
+- **The brief**: build "Brévane 2.0", software **deployed online** that changes how a French SMB of 150 people under safeguard proceedings runs. No imposed categories. The idea behind everything: *the French technician who doesn't speak English and repairs fridges from his van*.
+- **The company**: Brévane Froid & Cuisine, two sites that don't talk to each other. **Paris** (Sellsy, Sage, field app since June 2025) and **Lyon** (EBP, **paper job sheets** typed in again). **€14.5M revenue**, a €660k loss expected in 2026, no hiring and no layoffs allowed. The court expects **≈ €1M/year more profit** and cash from the first half of 2027.
+- **The central finding**: the company **knows all its rules** (rates, contract scope, warranties, refrigerant checks, renewals). But **nobody applies them at the moment of acting**, and every money leak comes from there. Brévane 2.0 means applying the right rule at the right moment, for the person who acts.
+- **How information flows today**: **people act as cables** between 6 tools that don't communicate. They copy, phone, write on Teams, type things again in Excel (§2.6). The only digital link is the Paris field app, which fixed invoicing and **nothing else** (§6.13).
+- **Our decision**: a **single system** for Paris and Lyon. The off-the-shelf app is used everywhere for the report, the photos and the signature. **Our product is the brain behind it**, which connects everything and triggers the actions (§8.4).
+- **The 5 strongest figures**, all checked:
+  1. **€800k of overdue invoices never chased**. The real payment time is **72 days** (the CFO believes 50); going back to 50 days would free **≈ €1.06M** of cash, once.
+  2. **Contract renewals**: **84% with the offer, 33% without**. 173 contracts were lost **without the offer being sent**, i.e. €237k/year. 65 contracts expire within 90 days (€85k/year).
+  3. **Regulatory refrigerant checks**: 3,552 pieces of equipment of customers without a contract are overdue or were never checked. That is **≈ €473k/year at the official rate**, and 1,084 calls already ask for a certificate.
+  4. **Visits not invoiced**: 9.3% of paper visits in Paris, 8.6% in Lyon, **1.8% with the app**. **≈ €64k can still be invoiced right away** (visits less than 6 weeks old).
+  5. **Lyon wrongly invoices its customers under contract**: 605 invoices, €92k excl. VAT, and **421 disputes** (100% from Lyon). On Teams, the team asks **76 times** "do we charge Confort customers the call-out or not?".
+
+---
+
+## 1. The hackathon
 
 | | |
 |---|---|
-| **Date** | Samedi 19/12/2026, Albert School, 18 rue de Paradis, Paris 10e |
-| **Fenêtre de construction** | **10h00 → 17h30** (dépôt fermé à 17h30). Gel conseillé à 17h00 |
-| **Équipes** | 2 personnes, 40 à 50 équipes, un seul classement sans catégories |
-| **Prix** | 1er : vols pour San Francisco · 2e : un Mac mini chacun · 3e : 300 € chacun |
-| **Jugement** | 17h35–19h : vérification automatique (un agent IA inspecte le dépôt et l'URL) + binômes de juges. 19h–20h15 : finale (3 min de démo + 2 min de questions) pour 8 à 10 équipes |
+| **Date** | Saturday 12/19/2026, Albert School, 18 rue de Paradis, Paris 10th |
+| **Build window** | **10:00 a.m. → 5:30 p.m.** (submission closes at 5:30 p.m.). Freeze recommended at 5:00 p.m. |
+| **Teams** | 2 people, 40 to 50 teams, a single ranking without categories |
+| **Prizes** | 1st: flights to San Francisco · 2nd: a Mac mini each · 3rd: €300 each |
+| **Judging** | 5:35–7:00 p.m.: automatic check (an AI agent inspects the repository and the URL) + pairs of judges. 7:00–8:15 p.m.: final (3 min demo + 2 min questions) for 8 to 10 teams |
 
-**Notation (100 points)**
-- **35** : démo, clarté et preuve en ligne. Le produit tourne sur les vraies données Brévane.
-- **30** : valeur métier réelle, sous la contrainte « ni embauche ni licenciement ».
-- **25** : créativité. Aller au-delà du chatbot sur fichiers CSV ou du tableau de bord.
-- **10** : schéma d'utilisation de l'IA (comment on a construit avec l'IA + architecture IA du produit) et vérification du code.
-- **Bonus explicite** : confronter ce que disent les entretiens à ce que montrent les données (voir §5).
+**Scoring (100 points)**
+- **35**: demo, clarity and live proof. The product runs on the real Brévane data.
+- **30**: real business value, under the "no hiring, no layoffs" constraint.
+- **25**: creativity. Going beyond the chatbot over CSV files or the dashboard.
+- **10**: AI usage diagram (how we built with AI + the product's AI architecture) and code check.
+- **Explicit bonus**: confronting what the interviews say with what the data shows (see §5).
 
-**Disqualification immédiate**
-- Une appli qui ne tourne qu'en local.
-- Des résultats codés en dur présentés comme du calcul en direct (faux chargements, faux chiffres).
-- Un projet commencé avant 10h.
-- Une équipe incapable d'expliquer son architecture.
+**Immediate disqualification**
+- An app that only runs locally.
+- Hard-coded results presented as live computation (fake loading, fake figures).
+- A project started before 10 a.m.
+- A team unable to explain its architecture.
 
-**5 éléments à déposer sur BuilderBase**
-1. Nom de l'équipe.
-2. Dépôt GitHub public.
-3. **URL de l'appli en ligne** (testable en un clic, sans connexion, ou avec un accès démo visible).
-4. Lien de démo : vidéo d'environ 2 min, captures ou diapositives.
-5. Schéma d'utilisation de l'IA : en image sur BuilderBase **et** intégré au README (Mermaid, SVG ou PNG).
+**5 items to submit on BuilderBase**
+1. Team name.
+2. Public GitHub repository.
+3. **URL of the live app** (testable in one click, without login, or with a visible demo access).
+4. Demo link: a video of about 2 min, screenshots or slides.
+5. AI usage diagram: as an image on BuilderBase **and** in the README (Mermaid, SVG or PNG).
 
-L'URL en ligne, le lien de démo et le schéma vont **en haut du README**. Le modèle à suivre est `templates/CASE-STUDY-TEMPLATE.md`. À 17h00, lancer `python3 scripts/check_submission.py --url <URL>`.
+The live URL, the demo link and the diagram go **at the top of the README**. The model to follow is `templates/CASE-STUDY-TEMPLATE.md`. At 5:00 p.m., run `python3 scripts/check_submission.py --url <URL>`.
 
-**Ce qui gagne rarement** : un « chat avec tes fichiers », un tableau de bord statique, des maquettes ou des faux chiffres, une interface de développeur pour un technicien.
-**Ce qui est encouragé** : les API externes (météo et canicule, itinéraires, SIRET, WhatsApp, SMS, voix), la réglementation française, l'interface en français.
+**What rarely wins**: a "chat with your files", a static dashboard, mock-ups or fake figures, a developer interface for a technician.
+**What is encouraged**: external APIs (weather and heat waves, routes, SIRET, WhatsApp, SMS, voice), French regulations, a French interface.
 
 ---
 
-## 2. L'entreprise
+## 2. The company
 
-### 2.1 Identité et histoire
-- **Brévane Froid & Cuisine SAS** installe, entretient et dépanne le froid commercial (chambres froides, vitrines, armoires, machines à glaçons) et les cuisines professionnelles (lave-vaisselle, fours, hottes). Ses clients sont des restaurants, cafés, boulangeries, hôtels, cantines et supérettes.
-- **1994** : fondation à Gennevilliers. **2015** : la fille du fondateur reprend la direction. **Avril 2023** : rachat de Rhône Froid Service à Vénissieux (Lyon, 22 personnes), **jamais intégré** (outils, bases clients et méthodes séparés).
-- **150 salariés** au 01/12/2026 :
-  - Gennevilliers : 117 personnes, dont 48 techniciens, 11 installateurs et 11 au service client (dont 1 intérimaire).
-  - Vénissieux : 33 personnes, dont 20 techniciens et 1 personne au service client.
-  - 10 départs en 2 ans, **tous des techniciens**, et non remplacés.
+### 2.1 Identity and history
+- **Brévane Froid & Cuisine SAS** installs, maintains and repairs commercial refrigeration (cold rooms, display cases, cabinets, ice machines) and professional kitchens (dishwashers, ovens, hoods). Its customers are restaurants, cafés, bakeries, hotels, canteens and convenience stores.
+- **1994**: founded in Gennevilliers. **2015**: the founder's daughter takes over. **April 2023**: acquisition of Rhône Froid Service in Vénissieux (Lyon, 22 people), **never integrated** (separate tools, customer bases and methods).
+- **150 employees** at 12/01/2026:
+  - Gennevilliers: 117 people, of whom 48 technicians, 11 installers and 11 in customer service (including 1 temp).
+  - Vénissieux: 33 people, of whom 20 technicians and 1 person in customer service.
+  - 10 departures in 2 years, **all technicians**, not replaced.
 
-### 2.2 Deux mondes séparés
+### 2.2 Two separate worlds
 
 | | Paris / Gennevilliers | Lyon / Vénissieux |
 |---|---|---|
-| Fichier clients | Sellsy (`CLI-xxxxx`) | EBP (`411LYxxxx`) |
-| Facturation | Sage 100 (`FA…`) | EBP (`LY-F…`) |
-| Comptes-rendus d'intervention | **Appli mobile depuis le 02/06/2025** (papier avant) | **Bons papier** photographiés ou rapportés le vendredi, puis ressaisis dans Excel |
-| Planning | Appli et Excel, Teams #dispatch-idf | Excel et tableau blanc, WhatsApp, Teams #dispatch-lyon |
-| Techniciens | Matricule (`E111`) | Initiales à 3 lettres. **LMA et DDE désignent chacune 2 techniciens** |
-| Contrats | Gérés par Paris | Lyon ne les voit pas toujours |
+| Customer file | Sellsy (`CLI-xxxxx`) | EBP (`411LYxxxx`) |
+| Invoicing | Sage 100 (`FA…`) | EBP (`LY-F…`) |
+| Visit reports | **Mobile app since 06/02/2025** (paper before) | **Paper job sheets** photographed or brought back on Friday, then typed again into Excel |
+| Planning | App and Excel, Teams #dispatch-idf | Excel and a whiteboard, WhatsApp, Teams #dispatch-lyon |
+| Technicians | Staff number (`E111`) | 3-letter initials. **LMA and DDE each refer to 2 technicians** |
+| Contracts | Managed by Paris | Lyon does not always see them |
 
 ### 2.3 Finances
-| k€ | 2024 | 2025 | 2026 (prévision) |
+| €k | 2024 | 2025 | 2026 (forecast) |
 |---|---|---|---|
-| Chiffre d'affaires | 12 210 | 13 080 | 14 150 |
-| Résultat d'exploitation avant amortissements | 120 | 50 | **−50** |
-| Résultat net | −180 | −410 | **−660** |
-| Créances clients | 2 310 | 2 640 | **3 470** |
+| Revenue | 12,210 | 13,080 | 14,150 |
+| Operating profit before depreciation | 120 | 50 | **−50** |
+| Net profit | −180 | −410 | **−660** |
+| Customer receivables | 2,310 | 2,640 | **3,470** |
 
-- Il reste 2,1 M€ à rembourser sur le prêt du rachat de Lyon.
-- La banque **n'a pas renouvelé le découvert de 800 k€** au 30/09/2026.
-- La **procédure de sauvegarde est ouverte depuis le 14/10/2026**. Ce n'est pas une faillite : les salaires et les fournisseurs actuels sont payés.
-- Le directeur financier n'a **pas de comptabilité analytique par site**.
+- €2.1M is still to be repaid on the loan for the Lyon acquisition.
+- The bank **did not renew the €800k overdraft** at 09/30/2026.
+- The **safeguard proceedings have been open since 10/14/2026**. It is not a bankruptcy: salaries and current suppliers are paid.
+- The CFO has **no management accounting by site**.
 
-### 2.4 Contraintes fixées par le tribunal (à ne jamais oublier dans une proposition)
-- **Aucune embauche** (pas de remplacement, pas d'intérimaire en plus) sans l'accord de l'administratrice judiciaire, Me Claire Dorval. Les 2 recrutements demandés (service client, administration des ventes) ont été **refusés**.
-- **Aucun licenciement** : c'est l'engagement de la PDG.
-- **Aucun investissement de plus de 10 k€** sans accord.
-- **Plan de redressement à rendre avant le 30/06/2027** : retour à l'équilibre, soit **≈ +1 M€/an de résultat net**, et de la **trésorerie dès le 1er semestre**.
+### 2.4 Constraints set by the court (never to forget in a proposal)
+- **No hiring** (no replacement, no extra temp) without the agreement of the court administrator, Me Claire Dorval. The 2 hires requested (customer service, sales administration) were **refused**.
+- **No layoffs**: it is the CEO's commitment.
+- **No investment over €10k** without agreement.
+- **Recovery plan due before 06/30/2027**: back to break-even, i.e. **≈ +€1M/year of net profit**, and **cash from the first half**.
 
-### 2.5 Ce que la PDG demande (réunion de direction du 19/11/2026)
-1. **Où perd-on de l'argent, chiffré ?** → §6
-2. **Qu'est-ce qui peut changer dès janvier sans embaucher ?** → §7
-3. **L'IA peut-elle absorber la charge du service client et de l'administration des ventes ?** → §6.6, §6.7 et §8
+### 2.5 What the CEO asks (management meeting of 11/19/2026)
+1. **Where do we lose money, in figures?** → §6
+2. **What can change from January without hiring?** → §7
+3. **Can AI absorb the load of customer service and sales administration?** → §6.6, §6.7 and §8
 
-Ses mots : *« Je ne veux pas un énième outil que personne n'ouvre. Mes techniciens ont 45 ans de moyenne et un téléphone. »*
+Her words: *"I don't want yet another tool nobody opens. My technicians are 45 on average and have a phone."*
 
-### 2.6 Comment l'information circule aujourd'hui : des humains servent de câbles
-Les 6 outils ne communiquent pas entre eux : Sellsy, Sage, EBP, l'appli terrain, Aircall et le fichier du parc (réunion de direction du 19/11/2026). **Le seul lien numérique est l'appli parisienne**, qui envoie le compte-rendu au bureau en temps réel. Tout le reste passe par la recopie, le téléphone, Teams, les mails et Excel.
+### 2.6 How information flows today: people act as cables
+The 6 tools don't communicate with each other: Sellsy, Sage, EBP, the field app, Aircall and the fleet file (management meeting of 11/19/2026). **The only digital link is the Paris app**, which sends the report to the office in real time. Everything else goes through copying, the phone, Teams, e-mails and Excel.
 
-**Le trajet d'une panne**
-1. **La demande arrive.**
-   - Le client appelle (Aircall), écrit à sav@ ou sav-lyon@, envoie un WhatsApp ou passe par le commercial.
-   - Le conseiller du service client **recrée la demande à la main** (dans l'appli à Paris, dans Excel à Lyon). 22,7 % des demandes arrivent par mail ou WhatsApp et sont recopiées.
-   - Il **cherche le client dans Sellsy**, avec ses doublons (1 minute par appel ; 42,5 % des appels ne sont rattachés à aucun client).
-   - Il **vérifie le contrat** dans le fichier du parc et dans Sellsy, ou en demandant au gestionnaire des contrats (1 à 2 minutes, 40 fois par jour). Le contrat est visiblement attribué au client, et non à la machine : c'est là que naissent les erreurs de périmètre.
-   - À Lyon, EBP ne dit pas toujours si le client est sous contrat, car les contrats sont gérés à Paris.
-2. **La planification.**
-   - Le planificateur choisit « à l'œil », sans règle écrite.
-   - Pour une panne urgente : message sur Teams #dispatch (« qui est dispo ? »), puis appel au technicien. À Lyon : Excel, un tableau blanc et WhatsApp.
-   - Personne ne sait quelles pièces sont dans quel camion.
-3. **L'intervention.**
-   - À Paris : compte-rendu, photos et signature dans l'appli. À Lyon : un bon papier en 3 exemplaires.
-   - S'il manque une pièce : message sur Teams #magasin (5 110 messages) ou appel au magasin.
-4. **La remontée au bureau.**
-   - À Paris : instantanée.
-   - À Lyon : **999 mails** de techniciens avec **3 498 photos de bons** envoyés à sav-lyon@, ou dépôt le vendredi. L'assistante **ressaisit** ensuite dans Excel (8 jours en médiane). Dans 248 mails, le technicien écrit « il en manque, je les ai laissés chez le client ».
-5. **La facture.**
-   - À Paris : l'assistante de facturation la crée dans Sage, 2 jours après.
-   - À Lyon : le comptable la crée dans EBP, 15 jours après, **sans voir les contrats**. Dans 1 721 factures, la référence du bon manque.
-   - La facture part en PDF depuis compta@.
-6. **Les suites, toutes faites à la main.**
-   - **Pièce à commander** : l'acheteuse commande, puis prévient le planificateur sur Teams à la réception (30 minutes par jour). Le planificateur replanifie le retour (1 heure par jour). Entre-temps, le client appelle.
-   - **Devis** : le technicien le signale dans son compte-rendu ou sur un bout de papier. L'administration des ventes le découvre plus tard, le rédige dans Sellsy à partir de catalogues PDF, et l'envoie depuis devis@, 8 jours après le passage.
-   - **Garantie** : la demande n'est faite que si le technicien a coché la case ou si l'acheteuse y pense ; ensuite, portail du fabricant ou formulaire PDF.
-   - **Contrôle des fluides** : la responsable qualité vérifie dans l'appli, recopie dans un registre Excel et reconstruit la liste des équipements concernés tous les trimestres.
-7. **L'encaissement.** Relances **une facture à la fois** par mail, à partir de Sage ; pour Lyon, il faut aller dans EBP.
-8. **Le pilotage.** Le directeur financier consolide Sage et EBP dans Excel (2 jours par mois) ; Lyon remonte ses chiffres à Paris (1 jour par mois) ; la PDG reçoit des fichiers Excel.
+**The journey of a breakdown**
+1. **The request comes in.**
+   - The customer calls (Aircall), writes to sav@ or sav-lyon@, sends a WhatsApp or goes through the sales rep.
+   - The customer service advisor **creates the request again by hand** (in the app in Paris, in Excel in Lyon). 22.7% of requests arrive by e-mail or WhatsApp and are copied.
+   - They **look for the customer in Sellsy**, with its duplicates (1 minute per call; 42.5% of calls are linked to no customer).
+   - They **check the contract** in the fleet file and in Sellsy, or by asking the contract manager (1 to 2 minutes, 40 times a day). The contract is visibly assigned to the customer, not to the machine: this is where scope errors come from.
+   - In Lyon, EBP does not always say whether the customer is under contract, because contracts are managed in Paris.
+2. **Scheduling.**
+   - The scheduler picks "by eye", without a written rule.
+   - For an urgent breakdown: a message on Teams #dispatch ("who's free?"), then a call to the technician. In Lyon: Excel, a whiteboard and WhatsApp.
+   - Nobody knows which parts are in which van.
+3. **The visit.**
+   - In Paris: report, photos and signature in the app. In Lyon: a paper job sheet in 3 copies.
+   - If a part is missing: a message on Teams #magasin (5,110 messages) or a call to the warehouse.
+4. **Reporting back to the office.**
+   - In Paris: instant.
+   - In Lyon: **999 e-mails** from technicians with **3,498 photos of job sheets** sent to sav-lyon@, or dropped off on Friday. The assistant then **types them again** into Excel (8 days at the median). In 248 e-mails, the technician writes "some are missing, I left them at the customer's".
+5. **The invoice.**
+   - In Paris: the billing assistant creates it in Sage, 2 days later.
+   - In Lyon: the accountant creates it in EBP, 15 days later, **without seeing the contracts**. In 1,721 invoices, the job sheet reference is missing.
+   - The invoice goes out as a PDF from compta@.
+6. **The follow-ups, all done by hand.**
+   - **Part to order**: the buyer orders it, then tells the scheduler on Teams when it arrives (30 minutes a day). The scheduler plans the return visit (1 hour a day). Meanwhile, the customer calls.
+   - **Quote**: the technician mentions it in the report or on a scrap of paper. Sales administration finds out later, writes it in Sellsy from PDF catalogues, and sends it from devis@, 8 days after the visit.
+   - **Warranty**: the claim is made only if the technician ticked the box or the buyer thinks of it; then the manufacturer's portal or a PDF form.
+   - **Refrigerant check**: the quality manager checks in the app, copies it into an Excel register and rebuilds the list of equipment concerned every quarter.
+7. **Collection.** Reminders **one invoice at a time** by e-mail, from Sage; for Lyon, someone has to go into EBP.
+8. **Steering.** The CFO consolidates Sage and EBP in Excel (2 days a month); Lyon sends its figures to Paris (1 day a month); the CEO receives Excel files.
 
-**À quoi sert l'information d'un compte-rendu.** Un seul compte-rendu alimente 8 services, et aucun ne la reçoit automatiquement.
+**What the information in a report is for.** A single report feeds 8 teams, and none receives it automatically.
 
-| Qui en a besoin | Pour quoi | Comment il l'obtient | Résultat (données vérifiées) |
+| Who needs it | For what | How they get it | Result (checked data) |
 |---|---|---|---|
-| Facturation | Facturer le bon montant | Lit l'appli, ou ressaisit le papier à Lyon | 1,8 % jamais facturé à Paris, 8,6 % à Lyon ; 605 factures fausses à Lyon |
-| Client | Avoir une preuve, savoir quand on revient | Double rose du bon ; sinon il appelle | Au moins 25 % des appels sont des demandes de suivi |
-| Planificateur | Programmer le retour | Message de l'acheteuse sur Teams, ou rien | 4 jours d'attente pour le client |
-| Acheteuse | Garantie, réapprovisionnement | « Quand j'y pense » | 70 % des garanties jamais réclamées |
-| Administration des ventes | Faire le devis | Note dans le compte-rendu, bout de papier | 8 jours d'attente |
-| Qualité | Tenir le registre des fluides | Vérifie dans l'appli, recopie dans Excel | 97 contrôles absents du parc ; 1 854 charges inconnues à Lyon |
-| Gestionnaire des contrats | Suivre préventives et renouvellements | Suivi manuel | 17,5 % de préventives manquées ; 173 propositions jamais envoyées |
-| Direction | Taux de réparation, rentabilité par site | Excel consolidé à la main | Aucune comptabilité par site ; des chiffres annoncés faux (80 % contre 69 % réels) |
+| Invoicing | Invoice the right amount | Reads the app, or types the paper in again in Lyon | 1.8% never invoiced in Paris, 8.6% in Lyon; 605 wrong invoices in Lyon |
+| Customer | Have proof, know when we come back | Pink copy of the job sheet; otherwise they call | At least 25% of calls are follow-up requests |
+| Scheduler | Plan the return visit | The buyer's message on Teams, or nothing | 4 days of waiting for the customer |
+| Buyer | Warranty, restocking | "When I think of it" | 70% of warranties never claimed |
+| Sales administration | Write the quote | Note in the report, scrap of paper | 8 days of waiting |
+| Quality | Keep the refrigerant register | Checks in the app, copies into Excel | 97 checks missing from the fleet file; 1,854 unknown charges in Lyon |
+| Contract manager | Track preventive visits and renewals | Manual tracking | 17.5% of preventive visits missed; 173 offers never sent |
+| Management | Repair rate, profitability by site | Excel consolidated by hand | No accounting by site; wrong figures announced (80% against 69% in reality) |
 
-**Le temps passé à faire la liaison** (déclaré en entretien, par personne interrogée)
+**Time spent linking things together** (stated in the interviews, per person interviewed)
 
-| Qui | Tâche de liaison | Temps |
+| Who | Linking task | Time |
 |---|---|---|
-| Conseillère du service client | Vérifier le contrat | 40 fois par jour × 1 à 2 min |
-| Conseillère du service client | Rappeler le planificateur pour une heure d'arrivée | 20 fois par jour × 3 min |
-| Planificateur parisien | Répondre au service client sur les heures d'arrivée | 1 h 30 par jour |
-| Planificateur parisien | Replanifier les retours | 1 h par jour |
-| Planificatrice lyonnaise | Récupérer les bons papier | 3 h par semaine |
-| Planificatrice lyonnaise | Vérifier les contrats | 30 min par jour |
-| Acheteuse | Prévenir des arrivées de pièces | 30 min par jour |
-| Acheteuse | Repérer une garantie | 10 min par cas |
-| Administration des ventes | Répondre à « je n'ai toujours pas reçu le devis » | 1 h par jour |
-| Commercial | Relancer l'administration des ventes | 20 min par jour |
-| Chargée de recouvrement | Relancer une facture à la fois | 3 h par jour |
-| Responsable qualité | Reconstruire la liste des contrôles ; relancer les techniciens | 2 jours par trimestre ; 2 h par semaine |
-| Directeur financier | Consolider ; traiter les contestations lyonnaises | 2 jours par mois ; 2 h par semaine |
-| Directeur de Lyon | Remonter les chiffres ; traiter les contestations | 1 jour par mois ; 2 h par semaine |
+| Customer service advisor | Check the contract | 40 times a day × 1 to 2 min |
+| Customer service advisor | Call the scheduler back for an arrival time | 20 times a day × 3 min |
+| Paris scheduler | Answer customer service about arrival times | 1 h 30 a day |
+| Paris scheduler | Plan return visits again | 1 h a day |
+| Lyon scheduler | Collect the paper job sheets | 3 h a week |
+| Lyon scheduler | Check contracts | 30 min a day |
+| Buyer | Tell people that parts have arrived | 30 min a day |
+| Buyer | Spot a warranty | 10 min per case |
+| Sales administration | Answer "I still haven't received the quote" | 1 h a day |
+| Sales rep | Chase sales administration | 20 min a day |
+| Collection officer | Chase one invoice at a time | 3 h a day |
+| Quality manager | Rebuild the list of checks; chase the technicians | 2 days a quarter; 2 h a week |
+| CFO | Consolidate; handle the Lyon disputes | 2 days a month; 2 h a week |
+| Lyon director | Send the figures up; handle disputes | 1 day a month; 2 h a week |
 
-C'est aussi une réponse à la 3e question de la PDG : les postes qu'elle ne peut pas recruter (service client, administration des ventes) passent une bonne partie de leur temps à servir de câble.
+This is also an answer to the CEO's 3rd question: the positions she cannot hire for (customer service, sales administration) spend a good part of their time acting as cables.
 
 ---
 
-## 3. Règles métier (ce que tout agent ou outil doit appliquer)
+## 3. Business rules (what every agent or tool must apply)
 
-**Tarifs hors contrat 2026**
+**2026 rates without contract**
 
 | | Paris | Lyon |
 |---|---|---|
-| Déplacement (forfait) | 79 € HT | 69 € HT |
-| Main d'œuvre | 92 €/h HT | 86 €/h HT |
-| Contrôle d'étanchéité (forfait) | 145 € HT | 135 € HT |
+| Call-out (flat fee) | €79 excl. VAT | €69 excl. VAT |
+| Labour | €92/h excl. VAT | €86/h excl. VAT |
+| Leak check (flat fee) | €145 excl. VAT | €135 excl. VAT |
 
-- La main d'œuvre est facturée **par demi-heure entamée, avec 1 h minimum**.
-- Les pièces sont facturées au prix de vente catalogue (`stock/catalogue_pieces.csv`).
-- La visite avant devis est gratuite.
-- ✅ Ce modèle **reproduit au centime plus de 95 % des factures existantes**. On peut donc s'en servir pour valoriser des écarts.
+- Labour is invoiced **per half hour started, with a 1 h minimum**.
+- Parts are invoiced at the catalogue selling price (`stock/catalogue_pieces.csv`).
+- The visit before a quote is free.
+- ✅ This model **reproduces more than 95% of the existing invoices to the cent**. It can therefore be used to value differences.
 
-**Contrats de maintenance**
+**Maintenance contracts**
 
 | | Essentiel | Confort | Premium |
 |---|---|---|---|
-| Prix annuel HT | 480 € + 60 €/équipement | 890 € + 110 €/équipement | 1 450 € + 190 €/équipement |
-| Visites préventives par an | 1 | 2 | 2 |
-| Déplacement (dépannage) | inclus | inclus | inclus |
-| Main d'œuvre (dépannage) | **facturée** | incluse | incluse |
-| Pièces (dépannage) | facturées | **facturées** | incluses |
-| Délai d'intervention garanti | 48 h ouvrées | 24 h ouvrées | **4 h** (panne urgente, P1) |
-| Contrôle d'étanchéité | inclus | inclus | inclus |
-| Portail client | non | non | oui |
+| Annual price excl. VAT | €480 + €60/equipment | €890 + €110/equipment | €1,450 + €190/equipment |
+| Preventive visits a year | 1 | 2 | 2 |
+| Call-out (breakdown) | included | included | included |
+| Labour (breakdown) | **invoiced** | included | included |
+| Parts (breakdown) | invoiced | **invoiced** | included |
+| Guaranteed response time | 48 working hours | 24 working hours | **4 h** (urgent breakdown, P1) |
+| Leak check | included | included | included |
+| Customer portal | no | no | yes |
 
-- **Périmètre** : le contrat ne couvre **que les équipements qui lui sont rattachés** dans le parc (`parc_equipements.contrat_id`, la référence officielle).
-- **Visite de retour** : le déplacement n'est **jamais** refacturé. La main d'œuvre du retour n'est facturée **qu'aux clients sans contrat**. Les pièces suivent la formule du contrat.
-- **Client absent** : un client sans contrat paie le déplacement, un client sous contrat ne paie rien.
-- **Renouvellement**
-  - Contrats signés avant 2023 : renouvellement tacite.
-  - Contrats signés depuis le 01/01/2023 : **renouvellement exprès**. Le contrat **s'arrête** si le client ne signe pas, et c'est au gestionnaire des contrats d'envoyer la proposition **au moins 1 mois avant l'échéance**.
-- **Facturation** : le contrat est facturé une fois par an, d'avance. Les interventions sont facturées au plus tard à la fin du mois. **Une intervention non facturée 6 semaines après le passage ne l'est jamais.**
-- **Remise** : les commerciaux peuvent accorder jusqu'à 10 %. Les contrats actifs sont en médiane à −1,2 % de la grille, donc il n'y a pas de levier tarifaire.
+- **Scope**: a contract **only covers the equipment attached to it** in the fleet file (`parc_equipements.contrat_id`, the official reference).
+- **Return visit**: the call-out is **never** invoiced again. The labour of the return visit is invoiced **only to customers without a contract**. Parts follow the contract plan.
+- **Customer absent**: a customer without a contract pays the call-out, a customer under contract pays nothing.
+- **Renewal**
+  - Contracts signed before 2023: automatic renewal.
+  - Contracts signed since 01/01/2023: **renewal on request**. The contract **ends** if the customer doesn't sign, and the contract manager must send the offer **at least 1 month before expiry**.
+- **Invoicing**: the contract is invoiced once a year, in advance. Visits are invoiced at the end of the month at the latest. **A visit not invoiced 6 weeks after it took place never is.**
+- **Discount**: sales reps can grant up to 10%. Active contracts are at −1.2% of the rate card at the median, so there is no pricing lever.
 
-**Garanties fabricant**
-- Durée : 24 mois après la mise en service pour Polarys, Glacéo et Vulcane ; 12 mois pour Frigonord, Thermaline, Inoxa et Kalda.
-- **La demande doit partir dans les 60 jours** qui suivent le remplacement de la pièce.
-- Le fabricant rembourse le **prix d'achat de la pièce et un forfait de 65 € HT** de main d'œuvre.
-- **Exclus** : les consommables (fluide, filtres, joints, sondes, thermostats universels, contacteurs, condensateurs).
-- Mode de dépôt : un portail pour Polarys (5 min) ; des formulaires PDF pour Glacéo, Vulcane et Kalda ; un e-mail au distributeur pour Frigonord et Thermaline ; un portail pour Inoxa, **dont les identifiants sont partis avec Martine en 2024**.
-- Personne n'est chargé de repérer les pièces sous garantie.
+**Manufacturer warranties**
+- Duration: 24 months after commissioning for Polarys, Glacéo and Vulcane; 12 months for Frigonord, Thermaline, Inoxa and Kalda.
+- **The claim must be filed within 60 days** of the part's replacement.
+- The manufacturer refunds the **part's purchase price and a €65 excl. VAT labour flat fee**.
+- **Excluded**: consumables (refrigerant, filters, gaskets, probes, universal thermostats, contactors, capacitors).
+- How to file: a portal for Polarys (5 min); PDF forms for Glacéo, Vulcane and Kalda; an e-mail to the distributor for Frigonord and Thermaline; a portal for Inoxa, **whose credentials left with Martine in 2024**.
+- Nobody is in charge of spotting parts under warranty.
 
-**Contrôles réglementaires des fluides frigorigènes**
-- Calcul : tonnes équivalent CO2 = charge (kg) × pouvoir de réchauffement du fluide ÷ 1 000. Valeurs : R404A 3 922, R134a 1 430, R452A 2 140, R449A 1 397, R290 3, R744 1.
-- **Au-delà de 5 t** : contrôle d'étanchéité tous les 12 mois. **Au-delà de 50 t** : tous les 6 mois.
-- L'obligation pèse sur le client, mais Brévane s'engage à faire ces contrôles pour **tous ses clients sous contrat**. Pour les autres, c'est une vente au tarif ci-dessus.
-- Chaque contrôle doit figurer dans un registre, que la DREAL peut contrôler.
+**Regulatory refrigerant checks**
+- Calculation: tonnes of CO2 equivalent = charge (kg) × the refrigerant's global warming potential ÷ 1,000. Values: R404A 3,922, R134a 1,430, R452A 2,140, R449A 1,397, R290 3, R744 1.
+- **Above 5 t**: leak check every 12 months. **Above 50 t**: every 6 months.
+- The obligation lies with the customer, but Brévane commits to doing these checks for **all its customers under contract**. For the others, it is a sale at the rate above.
+- Every check must appear in a register, which the DREAL (regional environment authority) can inspect.
 
-**Procédure de dépannage (2019, jamais mise à jour)**
-- Prise d'appel, ticket dans Excel, priorité **P1** (même jour), **P2** (24 h) ou **P3**.
-- Le planificateur choisit le technicien « à l'œil ».
-- En cas de pièce manquante : commande, puis visite de retour.
-- **Kit camion 2019** : 36 références (thermostats, joints, sondes, filtres, fluide, quelques ventilateurs, résistances et détendeurs Frigonord ou Inoxa).
+**Breakdown procedure (2019, never updated)**
+- Call taken, ticket in Excel, priority **P1** (same day), **P2** (24 h) or **P3**.
+- The scheduler picks the technician "by eye".
+- If a part is missing: order, then a return visit.
+- **2019 van kit**: 36 references (thermostats, gaskets, probes, filters, refrigerant, a few Frigonord or Inoxa fans, heaters and expansion valves).
 
 ---
 
-## 4. Les données
+## 4. The data
 
-### 4.1 Fichiers (20 fichiers bruts en français et 28 documents traduits en anglais dans `data/context-en/`)
+### 4.1 Files (20 raw files in French and 28 documents translated into English in `data/context-en/`)
 
-| Domaine | Fichiers | Volume |
+| Area | Files | Volume |
 |---|---|---|
-| Interventions | `interventions_idf.csv` (`,`), `interventions_lyon.csv` (`;` + BOM), `interventions_planifiees.csv` (semaine du 1er au 5 déc.), `pieces_utilisees.csv` | 41 277 + 12 942 + 190 + 9 128 |
-| Facturation | `factures_idf_sage.csv`, `factures_lyon_ebp.csv` (`;` + BOM) | 31 663 + 9 661 |
-| Clients, contrats, parc | `clients_idf_sellsy.csv`, `clients_lyon_ebp.csv` (`;`), `contrats_maintenance.csv`, `parc_equipements.csv` | 4 152 + 1 229 + 1 675 + 28 580 |
-| Stock | `catalogue_pieces.csv`, `stock_magasins.csv`, `stock_vehicules.csv`, `garanties_constructeur.csv` | 571 + 571 + 2 480 + 84 |
-| Commercial | `devis.csv` | 4 864 |
-| RH | `salaries.csv`, `planning_techniciens.csv` | 160 + 30 817 |
-| Communication | `appels_aircall.csv`, `courriels.jsonl` (7 boîtes partagées), `teams.jsonl` (7 canaux) | 93 113 + 37 462 + 10 830 |
+| Visits | `interventions_idf.csv` (`,`), `interventions_lyon.csv` (`;` + BOM), `interventions_planifiees.csv` (week of Dec 1 to 5), `pieces_utilisees.csv` | 41,277 + 12,942 + 190 + 9,128 |
+| Invoicing | `factures_idf_sage.csv`, `factures_lyon_ebp.csv` (`;` + BOM) | 31,663 + 9,661 |
+| Customers, contracts, fleet | `clients_idf_sellsy.csv`, `clients_lyon_ebp.csv` (`;`), `contrats_maintenance.csv`, `parc_equipements.csv` | 4,152 + 1,229 + 1,675 + 28,580 |
+| Stock | `catalogue_pieces.csv`, `stock_magasins.csv`, `stock_vehicules.csv`, `garanties_constructeur.csv` | 571 + 571 + 2,480 + 84 |
+| Sales | `devis.csv` | 4,864 |
+| HR | `salaries.csv`, `planning_techniciens.csv` | 160 + 30,817 |
+| Communication | `appels_aircall.csv`, `courriels.jsonl` (7 shared mailboxes), `teams.jsonl` (7 channels) | 93,113 + 37,462 + 10,830 |
 
-### 4.2 Pièges de lecture (vérifiés)
-- **Fichiers lyonnais** : séparateur `;`, encodage `utf-8-sig`, nombres au format `1 140,00`, dates au format `jj/mm/aa` **ou** `jj/mm/aaaa`, durées au format `1h16` **ou** en minutes.
-- **`parc_equipements.charge_kg`** : virgule décimale pour les lignes lyonnaises.
-- **1 721 factures d'intervention lyonnaises n'ont pas de référence de bon.** Il faut les **rapprocher par client et par date** : 1 610 se rapprochent, dont 1 530 au montant exact. Sans ce rapprochement, on surestime la non-facturation lyonnaise d'un facteur 2 à 3.
-- **Contrats actifs** : `date_fin` est vide. L'échéance se calcule à partir de `dernier_renouvellement` (ou `date_debut`) plus un an.
-- **SIRET vides** : 28 côté Sellsy et 96 côté EBP. Il faut les exclure avant de chercher les doublons, sinon ils forment un faux gros groupe de doublons.
-- **`pieces_utilisees.origine`** contient aussi `commande_fournisseur`, une valeur non documentée dans le schéma.
-- **Initiales** : une même initiale peut désigner un technicien et quelqu'un du bureau. Par exemple MFR est à la fois la planificatrice et un technicien, et LDU un technicien et un magasinier.
+### 4.2 Reading traps (checked)
+- **Lyon files**: `;` separator, `utf-8-sig` encoding, numbers written `1 140,00`, dates written `dd/mm/yy` **or** `dd/mm/yyyy`, durations written `1h16` **or** in minutes.
+- **`parc_equipements.charge_kg`**: decimal comma for the Lyon rows.
+- **1,721 Lyon service invoices have no job sheet reference.** They must be **matched by customer and date**: 1,610 can be matched, of which 1,530 at the exact amount. Without this matching, Lyon's missed invoicing is overestimated by a factor of 2 to 3.
+- **Active contracts**: `date_fin` is empty. The expiry date is `dernier_renouvellement` (or `date_debut`) plus one year.
+- **Empty SIRET numbers**: 28 in Sellsy and 96 in EBP. They must be excluded before looking for duplicates, otherwise they form a fake big group of duplicates.
+- **`pieces_utilisees.origine`** also contains `commande_fournisseur`, a value not documented in the schema.
+- **Initials**: the same initials can refer to a technician and someone in the office. For example MFR is both the scheduler and a technician, and LDU a technician and a warehouse worker.
 
-### 4.3 Qualité des données (problèmes à traiter dans tout produit)
-- **Lyon, sur 12 942 bons** :
-  - 6 441 n'ont pas de nom de client ;
-  - 5 978 décrivent le matériel en texte libre (« le frigo cuisine ») ;
-  - 3 911 n'ont pas de priorité ;
-  - 4 577 n'ont pas de canal d'entrée.
-- **Paris** :
-  - 430 durées sur site sont négatives ;
-  - 6 714 dépannages ont un code panne vide ou « AUTRE » (27 %) ;
-  - 2 480 interventions n'ont pas d'identifiant d'équipement ;
-  - 2 938 visites de retour ne sont pas reliées à leur intervention d'origine.
-- **Clients** :
-  - **53 numéros SIRET en double dans Sellsy (106 comptes).** Dans 51 cas, l'historique est réparti sur les 2 comptes ; dans 14 cas, le contrat est sur un compte et les interventions sur l'autre.
-  - **37 clients lyonnais ont été recréés dans Sellsy**, tous avec un code postal 69.
-  - Les 22 chaînes ont 337 comptes (un par restaurant).
-- **Appels** : 42,5 % ne sont pas rattachés à un client, et 50 % des appels décrochés ont un motif vide ou « autre ».
+### 4.3 Data quality (problems any product must handle)
+- **Lyon, out of 12,942 job sheets**:
+  - 6,441 have no customer name;
+  - 5,978 describe the equipment as free text ("the kitchen fridge");
+  - 3,911 have no priority;
+  - 4,577 have no entry channel.
+- **Paris**:
+  - 430 durations on site are negative;
+  - 6,714 breakdown calls have an empty or "AUTRE" breakdown code (27%);
+  - 2,480 visits have no equipment id;
+  - 2,938 return visits are not linked to their original visit.
+- **Customers**:
+  - **53 duplicate SIRET numbers in Sellsy (106 accounts).** In 51 cases, the history is spread over the 2 accounts; in 14 cases, the contract is on one account and the visits on the other.
+  - **37 Lyon customers were created again in Sellsy**, all with a 69 postcode.
+  - The 22 chains have 337 accounts (one per restaurant).
+- **Calls**: 42.5% are not linked to a customer, and 50% of answered calls have an empty or "autre" (other) reason.
 
-### 4.4 Validation : les données recollent avec les comptes officiels
-- **Chiffre d'affaires reconstitué** (déc. 2025 → nov. 2026) : **14,49 M€ HT**, dont Paris 11,49 M€ et Lyon 2,99 M€. La prévision du directeur financier est de 14,15 M€.
-- **Créances non réglées** : **3,44 M€ TTC**, contre 3,47 M€ au bilan du 30/11/2026.
-- On peut donc présenter les chiffres tirés des données comme fiables.
+### 4.4 Validation: the data matches the official accounts
+- **Rebuilt revenue** (Dec 2025 → Nov 2026): **€14.49M excl. VAT**, of which Paris €11.49M and Lyon €2.99M. The CFO's forecast is €14.15M.
+- **Unpaid receivables**: **€3.44M incl. VAT**, against €3.47M on the balance sheet at 11/30/2026.
+- The figures drawn from the data can therefore be presented as reliable.
 
 ---
 
-## 5. Entretiens contre données (le bonus explicite du jury)
+## 5. Interviews against data (the jury's explicit bonus)
 
-| Qui | Ce qu'il dit | Ce que montrent les données | Verdict |
+| Who | What they say | What the data shows | Verdict |
 |---|---|---|---|
-| PDG | « Je suis sûre qu'on facture tout » | 9,3 % des interventions papier à Paris et 8,6 % à Lyon ne sont jamais facturées ; 1,8 % avec l'appli | ❌ |
-| Directeur financier | « Délai de paiement autour de 50 jours » | **≈ 72 jours** | ❌ |
-| Directeur financier | « Les chaînes ne paient pas à 45 jours » | Médiane de **102 jours** après facture (35 pour les indépendants) | ✅ |
-| Directeur financier | « Contestations des clients sous contrat facturés à tort à Lyon » | 421 contestations, **toutes lyonnaises** ; 605 factures et 92 k€ facturés à tort | ✅ |
-| Directeur financier | « Les mêmes clients existent 2 ou 3 fois » | 53 SIRET en double dans Sellsy, 37 clients lyonnais recréés à Paris | ✅ |
-| Directeur des opérations | « Réparé à la 1re visite : 80 % » ; en réunion de direction : « une panne sur 5 demande un retour » | **69 %** à Paris comme à Lyon : 31 % des pannes demandent un retour | ❌ |
-| Planificateur Paris | « On répare 9 pannes sur 10 au 1er passage » | 69 % | ❌ |
-| Directeur des opérations et technicien senior | « Le kit de 2019 n'a pas les bonnes pièces » | **95 % des pièces manquantes ne sont pas dans le kit.** En tête : cartes de régulation, électrovannes, compresseurs, pompes, ventilateurs électroniques | ✅ |
-| Directeur des opérations | « L'été, on saute des visites préventives » | De juin à septembre, les préventives baissent de 30 à 40 % par rapport au printemps, alors que les dépannages culminent en juillet (3 194 sur 2 ans, contre ≈ 1 800 pour un mois d'hiver) ; il n'y a aucune préventive de décembre à février | ✅ |
-| Responsable du service client | « Le lundi de 8h à 10h, on perd 1 appel sur 3 » | **32 %** | ✅ |
-| Responsable du service client | « La moitié des appels, c'est "quand arrive le technicien ?" » | **Au moins 25 %** des appels décrochés (motif et notes). 44 % des mails reçus par le service client sont des relances | 〜 exagéré, mais énorme |
-| Responsable du service client | « Le motif d'appel n'est pas rempli » | 30 % vides et 20 % « autre » | ✅ |
-| Conseillère du service client | « Une demande sur 5 arrive par mail ou WhatsApp » | 22,7 % | ✅ |
-| Conseillère du service client | « Les clients Premium appellent quand même au lieu d'utiliser le portail » | 7,4 % seulement passent par le portail | ✅ |
-| Planificatrice Lyon | « On facture le déplacement à des clients Confort » | Confirmé, et la question revient 76 fois sur Teams | ✅ |
-| Planificatrice Lyon | « Deux paires de techniciens ont les mêmes initiales » | Exactement **LMA et DDE** | ✅ |
-| Acheteuse | « On rate la moitié des garanties » | **70 % ratées** (30 % réclamées) ; Inoxa 9 %, Polarys 52 % | ❌ c'est pire |
-| Chargée de recouvrement | « Les petites factures, je n'y arrive jamais » | 57 % des petites factures en retard sont relancées, contre 61 % des grosses | 〜 peu de différence |
-| Commercial | « Nos devis partaient en 48 h » ; en réunion de direction : « on est passé de 2 jours à une semaine » | Médiane de **5 à 7 jours sur toute la période**, sans dégradation visible depuis 12/2024 (pics l'été) | ❌ le problème est ancien |
-| Commercial | « Je ne vois pas les clients sans contrat qui ont 3 pannes par an » | **1 887** clients actifs dans ce cas, dont 905 avec au moins 5 pannes | ✅ |
-| Administration des ventes | « Les demandes de devis des techniciens, je les découvre une semaine plus tard » | Le devis part **8 jours** après le passage du technicien (médiane) | ✅ |
-| Responsable qualité | « À Lyon, un tiers des charges de fluide ne sont pas renseignées » | **37,6 %**, contre 5,9 % à Paris | ✅ |
-| Responsable qualité | « On ne propose jamais le contrôle aux clients sans contrat » | **Faux** : environ 600 par an sont vendus à Paris. Mais 3 552 équipements sans contrat restent en retard ou jamais contrôlés | 〜 |
-| Directeur de Lyon | « Lyon est plus rentable que Paris à effectif égal » | Chiffre d'affaires par technicien de 150 k€ contre 239 k€ ; 1,6 intervention par jour travaillé contre 2,1 | ❌ |
-| Directeur de Lyon | « Deux fois moins de visites de retour qu'à Paris » | 34 % contre 33,5 % : identique | ❌ |
-| Directeur de Lyon | « Paris crée des doublons de nos clients » | 37 clients lyonnais recréés dans Sellsy | ✅ |
-| Directeur de Lyon | « Ce dont j'ai besoin, c'est l'appli » | À Paris, l'appli a fait passer la non-facturation de 9,3 % à 1,8 %, mais n'a rien changé aux garanties, aux appels clients, aux retours ni aux devis (§6.13) | 〜 nécessaire, pas suffisant |
-| Technicien senior | « La garantie ? Si je pense à cocher la case » | 29 % des garanties réclamées avec l'appli, contre 31 % sur papier | ✅ |
+| CEO | "I'm sure we invoice everything" | 9.3% of paper visits in Paris and 8.6% in Lyon are never invoiced; 1.8% with the app | ❌ |
+| CFO | "Payment time around 50 days" | **≈ 72 days** | ❌ |
+| CFO | "The chains don't pay at 45 days" | Median of **102 days** after invoice (35 for independents) | ✅ |
+| CFO | "Disputes from customers under contract wrongly invoiced in Lyon" | 421 disputes, **all from Lyon**; 605 invoices and €92k invoiced by mistake | ✅ |
+| CFO | "The same customers exist 2 or 3 times" | 53 duplicate SIRET numbers in Sellsy, 37 Lyon customers created again in Paris | ✅ |
+| Operations director | "Fixed on the first visit: 80%"; at the management meeting: "one breakdown in 5 needs a return visit" | **69%** in Paris as in Lyon: 31% of breakdowns need a return visit | ❌ |
+| Paris scheduler | "We fix 9 breakdowns out of 10 on the first visit" | 69% | ❌ |
+| Operations director and senior technician | "The 2019 kit doesn't have the right parts" | **95% of the missing parts are not in the kit.** At the top: control boards, solenoid valves, compressors, pumps, electronic fans | ✅ |
+| Operations director | "In summer, we skip preventive visits" | From June to September, preventive visits drop 30 to 40% compared with spring, while breakdown calls peak in July (3,194 over 2 years, against ≈ 1,800 for a winter month); there is no preventive visit from December to February | ✅ |
+| Customer service manager | "On Mondays from 8 to 10 a.m., we lose 1 call in 3" | **32%** | ✅ |
+| Customer service manager | "Half of the calls are 'when is the technician coming?'" | **At least 25%** of answered calls (reason and notes). 44% of the e-mails received by customer service are chasers | 〜 overstated, but huge |
+| Customer service manager | "The call reason isn't filled in" | 30% empty and 20% "autre" (other) | ✅ |
+| Customer service advisor | "One request in 5 arrives by e-mail or WhatsApp" | 22.7% | ✅ |
+| Customer service advisor | "Premium customers call anyway instead of using the portal" | Only 7.4% go through the portal | ✅ |
+| Lyon scheduler | "We charge Confort customers the call-out" | Confirmed, and the question comes up 76 times on Teams | ✅ |
+| Lyon scheduler | "Two pairs of technicians have the same initials" | Exactly **LMA and DDE** | ✅ |
+| Buyer | "We miss half of the warranties" | **70% missed** (30% claimed); Inoxa 9%, Polarys 52% | ❌ it's worse |
+| Collection officer | "The small invoices, I never get to them" | 57% of small overdue invoices are chased, against 61% of large ones | 〜 little difference |
+| Sales rep | "Our quotes went out in 48 h"; at the management meeting: "we went from 2 days to a week" | Median of **5 to 7 days over the whole period**, no visible decline since 12/2024 (peaks in summer) | ❌ the problem is old |
+| Sales rep | "I don't see the customers without a contract who have 3 breakdowns a year" | **1,887** active customers in that case, of whom 905 with at least 5 breakdowns | ✅ |
+| Sales administration | "The technicians' quote requests, I find out about them a week later" | The quote goes out **8 days** after the technician's visit (median) | ✅ |
+| Quality manager | "In Lyon, a third of the refrigerant charges are not filled in" | **37.6%**, against 5.9% in Paris | ✅ |
+| Quality manager | "We never offer the check to customers without a contract" | **False**: about 600 a year are sold in Paris. But 3,552 pieces of equipment without a contract are still overdue or were never checked | 〜 |
+| Lyon director | "Lyon is more profitable than Paris for the same headcount" | Revenue per technician of €150k against €239k; 1.6 visits per day worked against 2.1 | ❌ |
+| Lyon director | "Half as many return visits as Paris" | 34% against 33.5%: the same | ❌ |
+| Lyon director | "Paris creates duplicates of our customers" | 37 Lyon customers created again in Sellsy | ✅ |
+| Lyon director | "What I need is the app" | In Paris, the app brought missed invoicing from 9.3% to 1.8%, but changed nothing for warranties, customer calls, return visits or quotes (§6.13) | 〜 necessary, not sufficient |
+| Senior technician | "Warranty? If I remember to tick the box" | 29% of warranties claimed with the app, against 31% on paper | ✅ |
 
 ---
 
-## 6. Les problèmes, chiffrés
+## 6. The problems, in figures
 
-### 6.1 Interventions non facturées (`facturation`)
-- **Paris** :
-  - 944 interventions sont définitivement perdues (plus de 6 semaines), soit **206 k€ en 2 ans** (150 k€ en 2025, 42 k€ en 2026).
-  - Le taux de perte est de **9,3 % avec le papier** et de **1,8 % avec l'appli**. L'appli divise les pertes par 5 et ramène la facturation de 16 à 2 jours.
-  - Le reste vient surtout d'**erreurs de périmètre** : dans 239 cas, un contrat a été appliqué à un équipement qu'il ne couvre pas.
-- **Lyon** :
-  - **733 bons sont perdus (8,6 %), soit 151 k€ en 2 ans** (82 k€ en 2025, 65 k€ en 2026).
-  - Le taux est **le même quel que soit le technicien, le canal ou le type de matériel**. C'est donc une fuite du circuit, pas une faute individuelle.
-  - Il faut 8 jours en médiane pour ressaisir un bon, puis 15 jours pour facturer. 137 factures sont parties après la limite des 6 semaines.
-- **Encore facturable aujourd'hui** (interventions de moins de 6 semaines) : **Paris 110 bons (27 k€) + Lyon 196 bons (38 k€), soit ≈ 64 k€**.
-- **Paris sait facturer les contrats** : 98,7 % des interventions sous contrat sont facturées selon les règles.
+### 6.1 Visits not invoiced (`billing`)
+- **Paris**:
+  - 944 visits are lost for good (more than 6 weeks), i.e. **€206k over 2 years** (€150k in 2025, €42k in 2026).
+  - The loss rate is **9.3% on paper** and **1.8% with the app**. The app divides the losses by 5 and brings invoicing from 16 days down to 2.
+  - The rest mostly comes from **scope errors**: in 239 cases, a contract was applied to equipment it does not cover.
+- **Lyon**:
+  - **733 job sheets are lost (8.6%), i.e. €151k over 2 years** (€82k in 2025, €65k in 2026).
+  - The rate is **the same whatever the technician, the channel or the type of equipment**. So it is a leak in the process, not an individual mistake.
+  - It takes 8 days at the median to type a job sheet in again, then 15 days to invoice. 137 invoices went out after the 6-week limit.
+- **Still billable today** (visits less than 6 weeks old): **Paris 110 job sheets (€27k) + Lyon 196 job sheets (€38k), i.e. ≈ €64k**.
+- **Paris knows how to invoice contracts**: 98.7% of visits under contract are invoiced by the rules.
 
-### 6.2 Lyon facture à tort ses clients sous contrat (`facturation`)
-- **605 factures, 92 k€ HT** : le déplacement ou la main d'œuvre ont été facturés alors que le contrat les inclut.
-- Répartition par formule : Confort 252, Essentiel 232, Premium 121.
-- **421 mails de contestation**, tous sur des factures lyonnaises ; 312 correspondent exactement aux factures repérées.
-- Le service comptable met **8 jours en médiane** pour répondre, et 52 % de ces mails n'ont **aucune réponse écrite**.
-- **293 factures surfacturées n'ont pas été contestées (43 k€)**. Ce sont des clients qui ont trop payé : un risque juridique et de confiance.
-- **Cause racine** : Lyon ne voit pas les contrats, qui sont gérés par Paris. Sur Teams #lyon, la question « on facture le déplacement aux clients Confort ou pas ? » revient **76 fois**.
+### 6.2 Lyon wrongly invoices its customers under contract (`billing`)
+- **605 invoices, €92k excl. VAT**: the call-out or the labour was invoiced although the contract includes it.
+- By plan: Confort 252, Essentiel 232, Premium 121.
+- **421 dispute e-mails**, all about Lyon invoices; 312 match exactly the invoices found.
+- Accounting takes **8 days at the median** to answer, and 52% of these e-mails get **no written answer**.
+- **293 overbilled invoices were not disputed (€43k)**. These are customers who paid too much: a legal and trust risk.
+- **Root cause**: Lyon doesn't see the contracts, which are managed by Paris. On Teams #lyon, the question "do we charge Confort customers the call-out or not?" comes up **76 times**.
 
-### 6.3 Contrats perdus faute de proposition (`contrats`)
-- Sur 562 échéances en renouvellement exprès sur la période : **83,6 % de renouvellement quand la proposition est envoyée, 32,9 % sans**.
-- **223 contrats sont arrivés à échéance sans renouvellement (306 k€/an)**, dont **173 qui n'ont jamais reçu la proposition (237 k€/an)**.
-- Quand elle est envoyée, la proposition part 29 jours avant l'échéance en médiane, et **158 fois à moins d'un mois**, contre la règle.
-- **À traiter maintenant** : 10 contrats à renouveler sous 30 jours (13,6 k€), **65 sous 90 jours (85 k€)**, 136 sous 180 jours (188 k€).
-- S'y ajoutent 129 contrats tacites résiliés par les clients (171 k€/an).
+### 6.3 Contracts lost for want of an offer (`contracts`)
+- Out of 562 renewals on request over the period: **83.6% renewed when the offer is sent, 32.9% without**.
+- **223 contracts expired without renewal (€306k/year)**, of which **173 never received the offer (€237k/year)**.
+- When it is sent, the offer goes out 29 days before expiry at the median, and **158 times less than a month before**, against the rule.
+- **To handle now**: 10 contracts to renew within 30 days (€13.6k), **65 within 90 days (€85k)**, 136 within 180 days (€188k).
+- On top of that, 129 automatically renewing contracts were terminated by customers (€171k/year).
 
-### 6.4 Délais promis non tenus et visites préventives manquées (`service`)
-- **Clients Premium, panne urgente** : **52 % des interventions dépassent les 4 h promises**. Le délai médian (4,4 h ouvrées) est le **même que pour un client sans contrat** (4,8 h). Le planning ne tient pas compte du contrat.
-- **Confort, demandes non urgentes (P3)** : **83 % dépassent les 24 h ouvrées promises**. Essentiel en P3 : 47 % dépassent 48 h. La priorité P1/P2/P3 écrase le délai prévu au contrat.
-- **Pannes urgentes traitées le jour même** : 46 % au total, 76 % pour celles reçues en semaine avant 14h.
-- **Visites préventives** (contrats actifs, sur 12 mois) : 334 visites dues sur 1 911 n'ont pas été faites (17,5 %), et **113 contrats n'ont eu aucune visite**.
-  - Il n'y a aucune préventive de décembre à février.
-  - De juin à septembre, elles baissent de 30 à 40 % par rapport au printemps, alors que les dépannages culminent en juillet (3 194 sur 2 ans, contre ≈ 1 800 pour un mois d'hiver).
+### 6.4 Promised response times not kept and preventive visits missed (`service`)
+- **Premium customers, urgent breakdown**: **52% of visits exceed the 4 h promised**. The median time (4.4 working hours) is the **same as for a customer without a contract** (4.8 h). Scheduling ignores the contract.
+- **Confort, non-urgent requests (P3)**: **83% exceed the 24 working hours promised**. Essentiel in P3: 47% exceed 48 h. The P1/P2/P3 priority overrides the time set in the contract.
+- **Urgent breakdowns handled the same day**: 46% overall, 76% for those received on a weekday before 2 p.m.
+- **Preventive visits** (active contracts, over 12 months): 334 visits due out of 1,911 were not done (17.5%), and **113 contracts had no visit at all**.
+  - There is no preventive visit from December to February.
+  - From June to September, they drop 30 to 40% compared with spring, while breakdown calls peak in July (3,194 over 2 years, against ≈ 1,800 for a winter month).
 
-### 6.5 Visites de retour et kit camion (`retours`)
-- **69 % des pannes sont réparées dès la première visite**, à Paris comme à Lyon. À Paris, sur 24 191 dépannages, 5 916 se terminent par « pièce à commander ». Il y a une visite de retour pour 3 dépannages.
-- **95 % des pièces manquantes ne sont pas dans le kit de 2019.**
-- **50 références couvrent 70 % des pièces manquantes** (30 références couvrent 58 %, 100 en couvrent 85 %). Familles en tête :
-  - cartes de régulation : 315 ;
-  - électrovannes : 267 ;
-  - compresseurs : 200 ;
-  - pompes de vidange : 181 ;
-  - ventilateurs électroniques d'évaporateur : 113 ;
-  - ventilateurs de condenseur : 105.
-- **Visites de retour à Paris : 8 479 en 2 ans, ≈ 7 300 h de technicien par an (≈ 4,5 équivalents temps plein)**, dont la moitié en trajet.
-  - Le client attend **4 jours** en médiane avant le retour.
-  - Le déplacement de retour n'est jamais refacturé.
-- **Rechutes** : 14,6 % des pannes marquées « résolu » reviennent sur le même équipement en moins de 30 jours.
-- **Stock** : dans les camions, 1 461 lignes sur 2 480 sont sous la cible du kit et 608 sont vides. Au magasin de Vénissieux, 552 références sur 571 sont à zéro. Sur Teams #magasin, « encore pas de X dans le camion… » revient 672 fois.
-- **Réparé à la 1re visite selon l'expérience** : 72 % pour les seniors, 69 % pour les confirmés, 64 % pour les juniors. Le savoir est dans la tête des anciens, et 54 000 comptes-rendus en texte libre ne sont pas exploités.
+### 6.5 Return visits and the van kit (`return_visits`)
+- **69% of breakdowns are fixed on the first visit**, in Paris as in Lyon. In Paris, out of 24,191 breakdown calls, 5,916 end with "part to order". There is one return visit for 3 breakdown calls.
+- **95% of the missing parts are not in the 2019 kit.**
+- **50 references cover 70% of the missing parts** (30 references cover 58%, 100 cover 85%). Top families:
+  - control boards: 315;
+  - solenoid valves: 267;
+  - compressors: 200;
+  - drain pumps: 181;
+  - electronic evaporator fans: 113;
+  - condenser fans: 105.
+- **Return visits in Paris: 8,479 over 2 years, ≈ 7,300 technician hours a year (≈ 4.5 full-time equivalents)**, half of it driving.
+  - The customer waits **4 days** at the median before the return visit.
+  - The return call-out is never invoiced again.
+- **Relapses**: 14.6% of breakdowns marked "resolu" (fixed) come back on the same equipment within 30 days.
+- **Stock**: in the vans, 1,461 lines out of 2,480 are below the kit's target and 608 are empty. In the Vénissieux warehouse, 552 references out of 571 are at zero. On Teams #magasin, "still no X in the van…" comes up 672 times.
+- **Fixed on the first visit by experience**: 72% for seniors, 69% for experienced technicians, 64% for juniors. The know-how is in the older technicians' heads, and 54,000 free-text reports are not used.
 
-### 6.6 Service client saturé (`appels`, `messageries`)
-- **Appels** : 93 113 en 2 ans. **14,8 % ne sont pas décrochés** ; **32 % le lundi de 8h à 10h** ; **48 % après 18h**.
-- **Au moins 25 % des appels décrochés sont des demandes de suivi.** Notes les plus fréquentes : « tech en retard », « demande quand passe le tech », « attend pièce », « où en est la pièce ? », « client relance, pas de date ».
-- **12 242 rappels en moins de 4 h**, dont 8 951 juste après un appel manqué. Un appel manqué en génère d'autres.
-- **Mails** :
-  - **44 % des mails clients** de sav@ et sav-lyon@ sont des relances (« Toujours personne », « ?? technicien »).
-  - ≈ 60 % des fils n'ont pas de réponse écrite (une partie est peut-être traitée par téléphone).
-- 42,5 % des appelants ne sont pas identifiés, d'où la minute perdue à chercher le client à chaque appel.
-- **1 084 appels réclament une attestation de contrôle des fluides** : la demande pour ce service existe déjà.
+### 6.6 Customer service overloaded (`calls`, `messaging`)
+- **Calls**: 93,113 over 2 years. **14.8% are not answered**; **32% on Mondays from 8 to 10 a.m.**; **48% after 6 p.m.**
+- **At least 25% of answered calls are follow-up requests.** Most frequent notes: "tech en retard" (tech late), "demande quand passe le tech" (asks when the tech comes), "attend pièce" (waiting for a part), "où en est la pièce ?" (where is the part?), "client relance, pas de date" (customer chasing, no date).
+- **12,242 calls back within 4 h**, of which 8,951 right after a missed call. A missed call creates more calls.
+- **E-mails**:
+  - **44% of the customer e-mails** at sav@ and sav-lyon@ are chasers ("Toujours personne" — still nobody, "?? technicien").
+  - ≈ 60% of the threads have no written answer (some may be handled by phone).
+- 42.5% of callers are not identified, hence the minute lost looking for the customer on every call.
+- **1,084 calls ask for a refrigerant check certificate**: the demand for this service already exists.
 
-### 6.7 Devis lents (`devis`)
-- Le délai médian entre la demande et l'envoi est de **5 à 7 jours**, **stable depuis 2 ans**, avec un pic l'été.
-- **Taux d'acceptation selon le délai d'envoi** : **42 % en 2 jours ou moins**, 34 % entre 3 et 6 jours, 32 % entre 7 et 13 jours, **27 % au-delà de 14 jours**. L'écart se retrouve dans chaque type de devis :
+### 6.7 Slow quotes (`quotes`)
+- The median time between the request and sending is **5 to 7 days**, **stable for 2 years**, with a peak in summer.
+- **Acceptance rate by sending time**: **42% within 2 days or less**, 34% between 3 and 6 days, 32% between 7 and 13 days, **27% beyond 14 days**. The gap shows up in every type of quote:
 
-| Type de devis | Envoyé en ≤ 2 j | Envoyé en > 2 j |
+| Type of quote | Sent in ≤ 2 d | Sent in > 2 d |
 |---|---|---|
-| Remplacement d'équipement | 47 % | 33 % |
-| Réparation lourde | 45 % | 35 % |
-| Contrat de maintenance | 39 % | 30 % |
+| Equipment replacement | 47% | 33% |
+| Major repair | 45% | 35% |
+| Maintenance contract | 39% | 30% |
 
-- **1 979 devis n'ont jamais eu de réponse** et ne sont relancés par aucun processus.
-- Côté clients : **66 messages « sans retour d'ici vendredi, on part avec un concurrent »** et 88 « toujours pas reçu ».
-- En interne : 146 relances sur Teams (« le devis est parti ? ») et 86 messages « j'ai perdu X, devis arrivé trop tard ».
-- Les devis demandés par un technicien partent **8 jours après son passage**.
+- **1,979 quotes never got an answer** and are followed up by no process.
+- On the customers' side: **66 messages "no answer by Friday, we'll go with a competitor"** and 88 "still not received".
+- Internally: 146 chasers on Teams ("has the quote gone out?") and 86 messages "I lost X, the quote came too late".
+- Quotes requested by a technician go out **8 days after the visit**.
 
-### 6.8 Créances clients (`creances`)
-- **3,44 M€ TTC à encaisser, soit un délai de paiement d'environ 72 jours.** 1,91 M€ sont en retard, dont 709 k€ de plus de 180 jours.
-- **966 factures en retard n'ont jamais été relancées : 800 k€.**
-- Les chaînes paient 102 jours après la facture en médiane, les indépendants 35 jours et Lyon 37 jours.
-- **Ramener le délai à 50 jours libérerait ≈ 1,06 M€ de trésorerie, une fois.** C'est exactement ce que demande le tribunal pour le 1er semestre.
+### 6.8 Customer receivables (`receivables`)
+- **€3.44M incl. VAT to collect, i.e. a payment time of about 72 days.** €1.91M is overdue, of which €709k by more than 180 days.
+- **966 overdue invoices were never chased: €800k.**
+- Chains pay 102 days after the invoice at the median, independents 35 days and Lyon 37 days.
+- **Bringing the time down to 50 days would free ≈ €1.06M of cash, once.** That is exactly what the court asks for the first half.
 
-### 6.9 Garanties fabricant (`garanties`)
-- 230 pièces remplacées étaient sous garantie, pour **53 k€**. **Seulement 69 ont été réclamées, et 37 k€ n'ont jamais été demandés.** C'est une **borne basse** : seules 12,6 % des réparations résolues ont une pièce saisie.
-- **Taux de réclamation selon le mode de dépôt** : Polarys 52 % (portail de 5 min) ; Glacéo 31 %, Frigonord 26 %, Kalda 24 %, Vulcane 17 %, Thermaline 17 % (PDF ou mail) ; **Inoxa 9 %** (identifiants perdus).
-- **Les 84 demandes déposées** :
-  - 37 acceptées ;
-  - **22 en attente depuis 230 jours en médiane** (5,5 k€) ;
-  - 14 refusées ;
-  - 11 refusées pour dépôt après 60 jours.
-- Sur 20 k€ réclamés, 9,5 k€ d'avoirs ont été reçus. Sur Teams #direction, « qui suit les garanties constructeur ? » revient 33 fois.
+### 6.9 Manufacturer warranties (`warranties`)
+- 230 replaced parts were under warranty, for **€53k**. **Only 69 were claimed, and €37k was never asked for.** This is a **lower bound**: only 12.6% of resolved repairs have a part entered.
+- **Claim rate by filing method**: Polarys 52% (5-minute portal); Glacéo 31%, Frigonord 26%, Kalda 24%, Vulcane 17%, Thermaline 17% (PDF or e-mail); **Inoxa 9%** (credentials lost).
+- **The 84 claims filed**:
+  - 37 accepted;
+  - **22 pending for 230 days at the median** (€5.5k);
+  - 14 refused;
+  - 11 refused for being filed after 60 days.
+- Out of €20k claimed, €9.5k of credit notes was received. On Teams #direction, "who follows the manufacturer warranties?" comes up 33 times.
 
-### 6.10 Contrôles réglementaires des fluides (`fluides`)
-- **5 424 équipements sont soumis au contrôle** (plus de 5 t éq. CO2), dont 659 à contrôler tous les 6 mois (plus de 50 t).
-- **Clients sans contrat** : 1 650 équipements en retard et **1 902 jamais contrôlés** (560 à jour). C'est **≈ 473 k€/an à proposer** au tarif officiel, chez 2 094 clients actifs.
-- **Clients sous contrat** : **302 équipements en retard ou jamais contrôlés**, alors que Brévane s'est engagée à les contrôler. C'est un risque en cas d'inspection de la DREAL.
-- **Charge de fluide inconnue** : 37,6 % à Lyon (1 854 équipements) et 5,9 % à Paris (940). On ignore donc qui est soumis au contrôle.
+### 6.10 Regulatory refrigerant checks (`refrigerants`)
+- **5,424 pieces of equipment are subject to checks** (more than 5 t CO2 eq.), of which 659 must be checked every 6 months (more than 50 t).
+- **Customers without a contract**: 1,650 pieces of equipment overdue and **1,902 never checked** (560 up to date). That is **≈ €473k/year to offer** at the official rate, at 2,094 active customers.
+- **Customers under contract**: **302 pieces of equipment overdue or never checked**, although Brévane committed to checking them. It is a risk if the DREAL inspects.
+- **Unknown refrigerant charge**: 37.6% in Lyon (1,854 pieces of equipment) and 5.9% in Paris (940). So nobody knows who is subject to checks.
 
-### 6.11 Comparaison Paris / Lyon (`organisation`)
-- **Chiffre d'affaires par technicien** : Paris 239 k€, Lyon 150 k€. **Interventions par jour travaillé** : Paris 2,12, Lyon 1,61.
-- La résolution à la première visite et le taux de visites de retour sont identiques.
-- Sur Teams #lyon :
-  - « camion au garage, je fais mes interv en voiture perso » (83 fois) ;
-  - « quelqu'un a les bons de la semaine dernière ? » (72 fois) ;
-  - « toujours pas l'app sur nos tel ? » (62 fois).
-- Équiper Lyon de l'appli coûterait **18 × 39 €/mois ≈ 8,4 k€/an**, sous le seuil d'investissement de 10 k€.
+### 6.11 Paris / Lyon comparison (`organization`)
+- **Revenue per technician**: Paris €239k, Lyon €150k. **Visits per day worked**: Paris 2.12, Lyon 1.61.
+- First-visit resolution and the return visit rate are the same.
+- On Teams #lyon:
+  - "van at the garage, I'm doing my visits in my own car" (83 times);
+  - "does anyone have last week's job sheets?" (72 times);
+  - "still no app on our phones?" (62 times).
+- Equipping Lyon with the app would cost **18 × €39/month ≈ €8.4k/year**, under the €10k investment threshold.
 
-### 6.12 Gisement de nouveaux contrats (`prospects`)
-- **1 887 clients actifs sans contrat ont eu au moins 3 dépannages en 12 mois** (905 en ont eu 5 ou plus).
-- Ils ont dépensé en médiane **1 325 € hors contrat**, alors qu'un contrat Confort leur coûterait 1 550 €.
-- **708 d'entre eux ont déjà payé plus que le prix d'un contrat Confort.**
-- Un contrat est **facturé d'avance**, donc il fait rentrer de la trésorerie, et il inclut des visites préventives qui réduisent les pannes.
+### 6.12 A pool of new contracts (`prospects`)
+- **1,887 active customers without a contract had at least 3 breakdown calls in 12 months** (905 had 5 or more).
+- At the median, they spent **€1,325 without a contract**, while a Confort contract would cost them €1,550.
+- **708 of them have already paid more than the price of a Confort contract.**
+- A contract is **invoiced in advance**, so it brings in cash, and it includes preventive visits that reduce breakdowns.
 
-### 6.13 L'appli terrain parisienne : utile pour facturer, et rien d'autre (`appli`)
-**Ce que c'est.** Un **logiciel du marché**, pas une appli maison : il se paie en licences, 39 € par technicien et par mois, et la note de déploiement ne donne pas son nom. Il fait le compte-rendu, les photos, la signature du client et l'envoi au bureau en temps réel. Les planificateurs s'en servent aussi pour organiser les tournées (20 h par semaine). Selon la note de déploiement, il **ne gère pas le stock des camions**. Il est utilisé par tous les techniciens parisiens depuis le 02/06/2025.
+### 6.13 The Paris field app: useful for invoicing, and nothing else (`field_app`)
+**What it is.** An **off-the-shelf software**, not an in-house app: it is paid in licences, €39 per technician per month, and the rollout note doesn't give its name. It handles the report, the photos, the customer's signature and sending to the office in real time. The schedulers also use it to organise the rounds (20 h a week). According to the rollout note, it **doesn't manage the vans' stock**. All Paris technicians have used it since 06/02/2025.
 
-**Pourquoi il n'est pas à Lyon.** Les licences n'ont pas été budgétées (18 × 39 €/mois, soit **8 424 €/an**) et il **n'est pas relié à EBP**. Le déploiement a été repoussé de septembre 2025 au 1er trimestre 2026, puis encore. Sur Teams #lyon, « toujours pas l'app sur nos tel ? » revient 62 fois.
+**Why it isn't in Lyon.** The licences were not budgeted (18 × €39/month, i.e. **€8,424/year**) and it **isn't connected to EBP**. The rollout was postponed from September 2025 to the first quarter of 2026, then again. On Teams #lyon, "still no app on our phones?" comes up 62 times.
 
-**Méthode.** On compare les comptes-rendus papier (avant juin 2025) à ceux saisis sur l'appli (après), à Paris. Lyon, resté au papier, sert de **groupe témoin** : il neutralise l'effet des saisons, la période « appli » contenant deux étés.
+**Method.** Paper reports (before June 2025) are compared with those entered in the app (after), in Paris. Lyon, still on paper, is the **control group**: it neutralises the seasons, the "app" period containing two summers.
 
-**Ce qu'il a amélioré**
-- Facture envoyée **2 jours** après l'intervention, contre 16 sur papier.
-- Interventions jamais facturées : **1,8 %**, contre 9,3 %.
-- Les pièces changées citées dans les comptes-rendus sont bien saisies : pas de fuite de ce côté.
+**What it improved**
+- Invoice sent **2 days** after the visit, against 16 on paper.
+- Visits never invoiced: **1.8%**, against 9.3%.
+- The replaced parts quoted in the reports are entered correctly: no leak on that side.
 
-**Ce qu'il n'a pas changé**
+**What it did not change**
 
-| Point | Papier | Appli |
+| Point | Paper | App |
 |---|---|---|
-| Code panne vide ou « AUTRE » | 27,9 % | **26,2 %** |
-| Visite de retour non reliée à la panne d'origine | 36,2 % | **34,3 %** |
-| Identifiant d'équipement manquant | 6,5 % | 5,9 % |
-| Durée sur site négative (fin avant début) | 1,0 % | 1,1 % |
-| Intervention commencée avant la création de la demande | 4,9 % | 3,8 % |
-| Contrat saisi sur une machine non couverte | 1,1 % | 1,0 % |
-| Machine couverte sans contrat saisi | 2,0 % | 2,2 % |
-| Pièces sous garantie réclamées | 31,4 % | **28,8 %** |
-| Réparé dès la 1re visite | 70,0 % | 68,6 % |
-| Dépannage terminé en « pièce à commander » | 23,8 % | 24,6 % |
-| Devis envoyé après le passage (médiane) | 8 j | 8 j |
+| Empty or "AUTRE" breakdown code | 27.9% | **26.2%** |
+| Return visit not linked to the original breakdown | 36.2% | **34.3%** |
+| Missing equipment id | 6.5% | 5.9% |
+| Negative duration on site (end before start) | 1.0% | 1.1% |
+| Visit started before the request was created | 4.9% | 3.8% |
+| Contract entered on a machine not covered | 1.1% | 1.0% |
+| Machine covered without a contract entered | 2.0% | 2.2% |
+| Parts under warranty claimed | 31.4% | **28.8%** |
+| Fixed on the first visit | 70.0% | 68.6% |
+| Breakdown call ending in "part to order" | 23.8% | 24.6% |
+| Quote sent after the visit (median) | 8 d | 8 d |
 
-**Effet sur les clients : aucun.**
-- Appels de suivi par intervention : à Paris, de 0,317 à 0,371 ; à Lyon sans appli, de 0,324 à 0,362. Même évolution.
-- Part de mails de relance : sav@ de 39 % à 45 %, sav-lyon@ de 39 % à 44 %.
-- L'appli ne donne ni heure d'arrivée ni notification au client.
+**Effect on customers: none.**
+- Follow-up calls per visit: in Paris, from 0.317 to 0.371; in Lyon without the app, from 0.324 to 0.362. The same change.
+- Share of chase e-mails: sav@ from 39% to 45%, sav-lyon@ from 39% to 44%.
+- The app gives the customer neither an arrival time nor a notification.
 
-**Registre des fluides non alimenté.** Pour 97 équipements, le dernier contrôle d'étanchéité fait dans l'appli n'apparaît pas dans le parc (en retard de 227 jours en médiane). 130 contrôles ont été faits sans identifiant d'équipement.
+**Refrigerant register not fed.** For 97 pieces of equipment, the last leak check done in the app does not appear in the fleet file (227 days behind at the median). 130 checks were done without an equipment id.
 
-**Conclusion.** Paris a **numérisé le formulaire papier** : ça a réglé la facturation. Il **manque l'intelligence derrière**, celle qui vérifie le contrat dans le parc, repère la garantie, déduit le code panne, relie le retour à son origine, alimente le registre, lance le devis et informe le client.
+**Conclusion.** Paris **digitised the paper form**: that fixed invoicing. **The intelligence behind it is missing**, the part that checks the contract in the fleet file, spots the warranty, infers the breakdown code, links the return visit to its origin, feeds the register, starts the quote and informs the customer.
 
 ---
 
-## 7. Les leviers (sans embaucher, sans investir plus de 10 k€)
+## 7. The levers (without hiring, without investing more than €10k)
 
-| # | Levier | Impact (estimation vérifiée) | Type | Qui l'utilise lundi |
+| # | Lever | Impact (checked estimate) | Type | Who uses it on Monday |
 |---|---|---|---|---|
-| 1 | Relancer automatiquement et par paliers les créances, en commençant par les 966 factures jamais relancées | **800 k€** en retard ; ramener le délai à 50 j ≈ **1,06 M€** de trésorerie | Trésorerie unique | Chargée de recouvrement, directeur financier |
-| 2 | Facturer avant la limite des 6 semaines (rapprochement automatique bon ↔ facture) | **64 k€ tout de suite**, puis ≈ 110–130 k€/an (pure marge : le travail est déjà fait) | Trésorerie + récurrent | Facturation, assistante de saisie à Lyon |
-| 3 | Envoyer automatiquement les propositions de renouvellement à J−60 | 65 contrats à 90 j (**85 k€**) ; ≈ 120 k€/an de contrats préservés (taux de 33 % → 84 %) | Récurrent | Gestionnaire des contrats |
-| 4 | Contrôler la facture selon le contrat avant envoi, surtout à Lyon | Fin des 421 contestations et du temps perdu ; restitution proactive des 43 k€ surfacturés | Confiance, fidélité | Lyon, comptabilité |
-| 5 | Vendre le contrôle des fluides comme un service récurrent (rappel, attestation, registre) | Plafond ≈ **473 k€/an** ; à 25 % d'adoption, ≈ 120 k€/an | Nouveau revenu | Commerciaux, service client, responsable qualité |
-| 6 | Proposer un contrat aux 1 887 clients qui tombent souvent en panne | 708 « gagnants immédiats » ; revenu récurrent facturé d'avance | Récurrent + trésorerie | Commerciaux |
-| 7 | Envoyer les devis en 48 h (devis de remplacement pré-remplis par l'IA) | Taux d'acceptation de 33 % à 42–47 % selon le type ; plafond théorique ≈ 1,8 M€/an de commandes en plus (corrélation, pas causalité) | Chiffre d'affaires | Administration des ventes, commerciaux |
-| 8 | Revoir le kit camion d'après les pannes réelles (50 références = 70 %) | Jusqu'à ≈ 7 300 h/an de visites de retour ; chaque retour évité libère ≈ 1,7 h, réutilisables pour les préventives en retard et les contrôles de fluides vendus | Capacité | Directeur des opérations, magasin, techniciens |
-| 9 | Détecter automatiquement les garanties et pré-remplir la demande avant J+60 | ≥ 18 k€/an (borne basse) et 22 demandes en attente à relancer | Pure marge | Acheteuse |
-| 10 | Informer le client de l'heure d'arrivée par SMS ou WhatsApp | Absorbe au moins 25 % des appels et 44 % des mails de relance, soit les 2 postes refusés | Capacité | Service client, planificateurs |
-| 11 | Faire tenir le délai promis au planning (Premium 4 h, Confort 24 h) | Protège les contrats (129 résiliations, 171 k€/an) | Fidélité | Planificateurs |
-| 12 | Déployer l'appli à Lyon (8,4 k€/an), avec notre système comme pont vers EBP | Facture à J+2 au lieu de J+15, soit ≈ 130 k€ de trésorerie récupérée une fois ; perte de 8,6 % → ≈ 1,8 %, soit ≈ 65 k€/an. **Ne règle ni la surfacturation, ni les garanties, ni les appels** (§6.13) | Trésorerie + récurrent | Techniciens lyonnais, comptable de Lyon |
+| 1 | Chase receivables automatically and by stages, starting with the 966 invoices never chased | **€800k** overdue; bringing the time down to 50 d ≈ **€1.06M** of cash | One-off cash | Collection officer, CFO |
+| 2 | Invoice before the 6-week limit (automatic job sheet ↔ invoice matching) | **€64k right away**, then ≈ €110–130k/year (pure margin: the work is already done) | Cash + recurring | Invoicing, data entry assistant in Lyon |
+| 3 | Send renewal offers automatically at D−60 | 65 contracts within 90 d (**€85k**); ≈ €120k/year of contracts kept (rate from 33% → 84%) | Recurring | Contract manager |
+| 4 | Check the invoice against the contract before sending, especially in Lyon | End of the 421 disputes and of the time lost; proactive refund of the €43k overbilled | Trust, loyalty | Lyon, accounting |
+| 5 | Sell the refrigerant check as a recurring service (reminder, certificate, register) | Ceiling ≈ **€473k/year**; at 25% uptake, ≈ €120k/year | New revenue | Sales reps, customer service, quality manager |
+| 6 | Offer a contract to the 1,887 customers who often break down | 708 "immediate winners"; recurring revenue invoiced in advance | Recurring + cash | Sales reps |
+| 7 | Send quotes within 48 h (replacement quotes pre-filled by the AI) | Acceptance rate from 33% to 42–47% depending on the type; theoretical ceiling ≈ €1.8M/year of extra orders (correlation, not causation) | Revenue | Sales administration, sales reps |
+| 8 | Rework the van kit from the real breakdowns (50 references = 70%) | Up to ≈ 7,300 h/year of return visits; each return visit avoided frees ≈ 1.7 h, reusable for overdue preventive visits and the refrigerant checks sold | Capacity | Operations director, warehouse, technicians |
+| 9 | Detect warranties automatically and pre-fill the claim before D+60 | ≥ €18k/year (lower bound) and 22 pending claims to chase | Pure margin | Buyer |
+| 10 | Tell the customer the arrival time by SMS or WhatsApp | Absorbs at least 25% of the calls and 44% of the chase e-mails, i.e. the 2 positions refused | Capacity | Customer service, schedulers |
+| 11 | Make the schedule keep the promised time (Premium 4 h, Confort 24 h) | Protects the contracts (129 terminations, €171k/year) | Loyalty | Schedulers |
+| 12 | Roll the app out in Lyon (€8.4k/year), with our system as the bridge to EBP | Invoice at D+2 instead of D+15, i.e. ≈ €130k of cash recovered once; loss from 8.6% → ≈ 1.8%, i.e. ≈ €65k/year. **Fixes neither the overbilling, nor the warranties, nor the calls** (§6.13) | Cash + recurring | Lyon technicians, Lyon accountant |
 
-**Lecture « objectif 1 M€ »** (ordres de grandeur, avec des hypothèses prudentes)
+**Reading against the "€1M target"** (orders of magnitude, with cautious assumptions)
 
-| Levier | Gain annuel estimé |
+| Lever | Estimated annual gain |
 |---|---|
-| Facturation complète | ≈ 0,12 M€ |
-| Renouvellements préservés | ≈ 0,12 M€ |
-| Contrôles de fluides | 0,1 à 0,15 M€ |
-| Garanties | ≈ 0,02 M€ |
-| Marge sur les devis gagnés en plus (25 à 50 % du plafond, ≈ 35 % de marge) | ≈ 0,15 à 0,3 M€ |
-| Capacité libérée revendue (≈ 2 500 h à 92 €) | ≈ 0,2 M€ |
-| **Total** | **≈ 0,7 à 0,9 M€/an** |
+| Complete invoicing | ≈ €0.12M |
+| Renewals kept | ≈ €0.12M |
+| Refrigerant checks | €0.1 to €0.15M |
+| Warranties | ≈ €0.02M |
+| Margin on the extra quotes won (25 to 50% of the ceiling, ≈ 35% margin) | ≈ €0.15 to €0.3M |
+| Freed capacity sold again (≈ 2,500 h at €92) | ≈ €0.2M |
+| **Total** | **≈ €0.7 to €0.9M/year** |
 
-S'y ajoutent les nouveaux contrats, et **≈ 1 M€ de trésorerie unique** grâce aux créances. Les montants ne s'additionnent pas avec certitude : c'est une estimation à présenter comme telle.
+On top of that come the new contracts, and **≈ €1M of one-off cash** from the receivables. The amounts don't add up with certainty: it is an estimate to be presented as such.
 
-**Ce qui peut changer dès janvier** (réponse à la question 2 de la PDG) : les leviers 1, 2, 3, 4, 9 et 10. Ils ne demandent aucun matériel et aucune embauche, seulement des règles appliquées automatiquement sur les données existantes.
+**What can change from January** (answer to the CEO's question 2): levers 1, 2, 3, 4, 9 and 10. They need no hardware and no hiring, only rules applied automatically on the existing data.
 
 ---
 
-## 8. Brévane 2.0 : ce qui le rendrait exceptionnel
+## 8. Brévane 2.0: what would make it exceptional
 
-### 8.1 Le principe
-**Toutes les fuites sont des règles connues mais appliquées trop tard, ou par personne.** Les documents internes (grille tarifaire, conditions des contrats, garanties, mémo fluides, kit) sont des règles. Les données montrent qu'elles sont enfreintes au moment de l'action : le technicien chez le client, le planificateur, la comptabilité. Brévane 2.0 :
+### 8.1 The principle
+**Every leak is a known rule applied too late, or by nobody.** The internal documents (rate card, contract conditions, warranties, refrigerant memo, kit) are rules. The data shows they are broken at the moment of acting: the technician at the customer's, the scheduler, accounting. Brévane 2.0:
 
-1. **Un cerveau unique.** Il réconcilie Paris et Lyon : clients en doublon, initiales ambiguës, matériel décrit en texte libre rattaché au bon équipement, contrat et périmètre réels. Il connaît les règles et répond à chaque instant : « Ce client est-il sous contrat pour **cette** machine ? Que doit-on facturer ? Est-ce sous garantie ? Ce contrôle de fluide est-il dû ? »
-2. **Des agents qui agissent, pas des tableaux de bord.** Chaque matin, une file d'actions prêtes est validée en un clic par un humain : « 196 bons à facturer avant J+42 », « 14 relances prêtes », « 10 renouvellements à envoyer », « 6 demandes de garantie à déposer avant J+60 », « 40 contrôles de fluides à proposer ».
-3. **Des interfaces humaines, en français, là où les gens sont déjà.**
-   - Le **technicien** : rien de nouveau à remplir. Il garde l'appli pour son compte-rendu. En option, un **assistant vocal** répond à ses questions sur place : « sous contrat pour cette machine ? », « quelle pièce probable ? ».
-   - Le **client** : un SMS « votre technicien arrive à 14h20 » et une attestation de contrôle des fluides sans avoir à appeler.
-   - La **PDG** : « où on perd de l'argent, avec un chiffre, et quoi faire lundi ».
+1. **A single brain.** It reconciles Paris and Lyon: duplicate customers, ambiguous initials, equipment described as free text linked to the right machine, the real contract and scope. It knows the rules and answers at every moment: "Is this customer under contract for **this** machine? What must be invoiced? Is it under warranty? Is this refrigerant check due?"
+2. **Agents that act, not dashboards.** Every morning, a queue of ready actions is approved in one click by a person: "196 job sheets to invoice before D+42", "14 reminders ready", "10 renewals to send", "6 warranty claims to file before D+60", "40 refrigerant checks to offer".
+3. **Human interfaces, in French, where people already are.**
+   - The **technician**: nothing new to fill in. He keeps the app for his report. As an option, a **voice assistant** answers his questions on site: "under contract for this machine?", "which part is likely?".
+   - The **customer**: an SMS "your technician arrives at 2:20 p.m." and a refrigerant check certificate without having to call.
+   - The **CEO**: "where we lose money, with a figure, and what to do on Monday".
 
-### 8.2 Pistes produit (chacune appuyée sur une donnée vérifiée)
+### 8.2 Product ideas (each backed by a checked figure)
 
-| Piste | Pour qui | Données qui la justifient | Effet de démo |
+| Idea | For whom | Data that justifies it | Demo effect |
 |---|---|---|---|
-| **Copilote après intervention : compte-rendu → facture juste + garantie + devis + registre + information du client** | Bureau, clients, techniciens (Paris et Lyon) | 8,6 % de bons perdus à Lyon ; 605 factures fausses ; 70 % de garanties ratées ; devis 8 j après le passage ; l'appli n'a rien changé hors facturation (§6.13) | Un compte-rendu arrive, et apparaissent : « client Confort → pièces seules », « Polarys de 20 mois → garantie pré-remplie », « devis de remplacement prêt », SMS au client |
-| **File « argent à récupérer » chaque matin** | Comptabilité, PDG | 64 k€ facturables, 800 k€ jamais relancés, 85 k€ de renouvellements | Un clic : la relance ou la proposition part, avec le vrai montant et le vrai client |
-| **Agent « où en est mon intervention ? »** (SMS, WhatsApp, téléphone) | Client, service client | ≥ 25 % des appels, 44 % des mails de relance, 32 % d'appels perdus le lundi | Un client écrit : réponse immédiate tirée du planning du 1er au 5 décembre |
-| **Kit camion intelligent** | Directeur des opérations, magasin | 95 % des pièces manquantes hors kit ; 50 références = 70 % ; 43 interventions en attente de pièce cette semaine | « Demain, Pierre a 3 interventions sur du Inoxa : charge la carte REGUL-INO-100 » |
-| **Contrôle des fluides comme service** (+ alerte canicule par une API météo) | Commerciaux, responsable qualité | 3 552 équipements en retard, 473 k€/an, 1 084 demandes d'attestation, pic de pannes en juillet | Envoi groupé « votre contrôle est dû » et attestation générée |
-| **Planning qui respecte le contrat** | Planificateurs | 52 % des Premium hors délai ; Premium traité comme sans contrat | Le Premium remonte en tête du planning, avec l'échéance du délai visible |
-| **Base de pannes construite sur 54 000 comptes-rendus** | Techniciens juniors | 64 % de réparation à la 1re visite contre 72 % pour les seniors ; « tout est dans la tête des anciens » | « Sur ce modèle, la cause la plus probable est la pompe ; voici la référence » |
+| **After-visit copilot: report → right invoice + warranty + quote + register + customer information** | Office, customers, technicians (Paris and Lyon) | 8.6% of job sheets lost in Lyon; 605 wrong invoices; 70% of warranties missed; quote 8 d after the visit; the app changed nothing outside invoicing (§6.13) | A report comes in, and up come: "Confort customer → parts only", "20-month-old Polarys → warranty pre-filled", "replacement quote ready", SMS to the customer |
+| **"Money to recover" queue every morning** | Accounting, CEO | €64k billable, €800k never chased, €85k of renewals | One click: the reminder or the offer goes out, with the real amount and the real customer |
+| **"Where is my visit?" agent** (SMS, WhatsApp, phone) | Customer, customer service | ≥ 25% of the calls, 44% of the chase e-mails, 32% of calls lost on Mondays | A customer writes: an immediate answer drawn from the December 1 to 5 planning |
+| **Smart van kit** | Operations director, warehouse | 95% of the missing parts outside the kit; 50 references = 70%; 43 visits waiting for a part this week | "Tomorrow, Pierre has 3 visits on Inoxa: load the REGUL-INO-100 board" |
+| **Refrigerant check as a service** (+ heat wave alert through a weather API) | Sales reps, quality manager | 3,552 pieces of equipment overdue, €473k/year, 1,084 certificate requests, breakdown peak in July | Bulk sending "your check is due" and a generated certificate |
+| **A schedule that respects the contract** | Schedulers | 52% of Premium late; Premium handled like no contract | Premium moves to the top of the schedule, with the deadline visible |
+| **A breakdown base built on 54,000 reports** | Junior technicians | 64% fixed on the first visit against 72% for seniors; "it's all in the older technicians' heads" | "On this model, the most likely cause is the pump; here is the reference" |
 
-### 8.3 Notre recommandation
-Construire **le cerveau des règles** et **une seule boucle de bout en bout, très frappante** : le **copilote après intervention**, pour Paris et Lyon. Un compte-rendu arrive (au format de l'appli) et le cerveau déclenche tout ce que des humains font aujourd'hui à la main (§2.6) :
-- le bon rattaché au bon client et au bon équipement, avec les doublons Sellsy/EBP fusionnés et les initiales lyonnaises résolues ;
-- **le statut contrat vérifié dans le parc**, donc une facture juste qui évite la contestation ;
-- la facture préparée pour Sage, ou **pour EBP à Lyon** : c'est le pont qui manque pour déployer l'appli là-bas ;
-- la **garantie détectée** et la demande pré-remplie avant J+60 ;
-- le **code panne** déduit du texte, et la visite de retour **reliée à la panne d'origine** ;
-- la **pièce manquante** ajoutée au réapprovisionnement, et la date de retour envoyée au client ;
-- le **registre des fluides** mis à jour ;
-- un **devis** pré-rempli si besoin ;
-- un SMS au client avec le **récapitulatif de ce qu'il paiera**, contrat expliqué, pour désamorcer les contestations.
+### 8.3 Our recommendation
+Build **the rules brain** and **a single end-to-end loop, very striking**: the **after-visit copilot**, for Paris and Lyon. A report comes in (in the app's format) and the brain triggers everything people do by hand today (§2.6):
+- the job sheet linked to the right customer and the right equipment, with the Sellsy/EBP duplicates merged and the Lyon initials resolved;
+- **the contract status checked in the fleet file**, so a right invoice that avoids the dispute;
+- the invoice prepared for Sage, or **for EBP in Lyon**: it is the missing bridge for rolling the app out there;
+- the **warranty detected** and the claim pre-filled before D+60;
+- the **breakdown code** inferred from the text, and the return visit **linked to the original breakdown**;
+- the **missing part** added to restocking, and the return date sent to the customer;
+- the **refrigerant register** updated;
+- a **quote** pre-filled if needed;
+- an SMS to the customer with the **summary of what they will pay**, contract explained, to defuse disputes.
 
-Ensuite, si on a le temps, ajouter la **file d'actions du matin** (créances, renouvellements, fluides) sur le même cerveau, puis l'**assistant vocal** de questions pour le technicien.
+Then, if there is time, add the **morning action queue** (receivables, renewals, refrigerants) on the same brain, then the technician's **voice assistant** for questions.
 
-**Pourquoi** :
-- elle touche 6 leviers vérifiés d'un coup (facturation, surfacturation, garanties, devis, kit, appels clients) ;
-- elle répond à ce que l'appli n'a pas réglé (§6.13) sans changer d'outil pour les techniciens : la PDG veut « un téléphone, pas un outil de plus » ;
-- elle respecte les contraintes : pas d'embauche, et seulement 8,4 k€/an de licences pour Lyon ;
-- elle se démontre en 60 secondes sur de **vraies** données.
+**Why**:
+- it hits 6 checked levers at once (invoicing, overbilling, warranties, quotes, kit, customer calls);
+- it answers what the app didn't fix (§6.13) without changing tools for the technicians: the CEO wants "a phone, not one more tool";
+- it respects the constraints: no hiring, and only €8.4k/year of licences for Lyon;
+- it can be demonstrated in 60 seconds on **real** data.
 
-**Un vrai cas pour la démo : le bon `LY25-0194`**, qui concentre 4 problèmes en une seule intervention.
-- **Le contexte** : visite de retour du 27/01/2025 chez le client `411LY0482`, à Lyon 1er. Le **nom du client** et le **canal** manquent sur le bon. L'équipement est une chambre froide positive **Polarys** `EQ-250278`, mise en service le 20/05/2023, sous contrat **Essentiel** `CT-LY-1192`. Le technicien SBL note : « ventilateur condenseur HS. Changé (VCOND-POL-100) ».
-- **Problème 1, surfacturation** : la facture `LY-F2025-00328` s'élève à **251,66 € HT**, soit 86 € de main d'œuvre et 165,66 € de pièce. Or la main d'œuvre d'un retour n'est facturée qu'aux clients sans contrat : **86 € facturés à tort**, payés sans contestation.
-- **Problème 2, garantie ratée** : l'équipement avait **20 mois**, la garantie Polarys en couvre 24. La pièce (77,11 € à l'achat) plus le forfait de 65 € représentent **≈ 142 € d'avoir jamais demandés**.
-- **Problème 3, fluides** : la charge de R449A est vide dans le parc. On ne sait donc pas si l'équipement est soumis au contrôle d'étanchéité.
-- **Problème 4, délais** : bon ressaisi 4 jours après l'intervention, facturé 12 jours après.
+**A real case for the demo: job sheet `LY25-0194`**, which gathers 4 problems in a single visit.
+- **The context**: return visit of 01/27/2025 at customer `411LY0482`, in Lyon 1st. The **customer's name** and the **channel** are missing on the job sheet. The equipment is a **Polarys** positive cold room `EQ-250278`, commissioned on 05/20/2023, under the **Essentiel** contract `CT-LY-1192`. Technician SBL writes: "ventilateur condenseur HS. Changé (VCOND-POL-100)" (condenser fan dead, replaced).
+- **Problem 1, overbilling**: invoice `LY-F2025-00328` comes to **€251.66 excl. VAT**, i.e. €86 of labour and €165.66 of part. But the labour of a return visit is invoiced only to customers without a contract: **€86 invoiced by mistake**, paid without dispute.
+- **Problem 2, missed warranty**: the equipment was **20 months** old, the Polarys warranty covers 24. The part (€77.11 at purchase) plus the €65 flat fee make **≈ €142 of credit never asked for**.
+- **Problem 3, refrigerants**: the R449A charge is empty in the fleet file. So nobody knows whether the equipment is subject to leak checks.
+- **Problem 4, delays**: job sheet typed in 4 days after the visit, invoiced 12 days after.
 
-**Démo en 60 secondes** :
-1. On soumet ce bon comme un nouveau compte-rendu, au format de l'appli.
-2. Brévane 2.0 rattache le bon client et le bon équipement, applique le contrat (« retour, Essentiel → pièce seule »), pré-remplit la garantie Polarys, signale la charge de fluide manquante, prépare la facture pour EBP le jour même et envoie le récapitulatif au client.
-3. On fait pareil avec un vrai compte-rendu parisien saisi dans l'appli, pour montrer ce que l'appli a laissé passer.
-4. On termine par le chiffre total : « × 605 factures fausses, × 161 garanties ratées, × 733 bons perdus ».
+**Demo in 60 seconds**:
+1. We submit this job sheet as a new report, in the app's format.
+2. Brévane 2.0 links the right customer and the right equipment, applies the contract ("return visit, Essentiel → part only"), pre-fills the Polarys warranty, flags the missing refrigerant charge, prepares the invoice for EBP the same day and sends the summary to the customer.
+3. We do the same with a real Paris report entered in the app, to show what the app let through.
+4. We end with the total figure: "× 605 wrong invoices, × 161 missed warranties, × 733 lost job sheets".
 
-Retrouver d'autres cas avec `research/audit_brevane.py` (même logique).
+Find other cases with `research/audit_brevane.py` (same logic).
 
-**La phrase du pitch** : *« Paris a numérisé le formulaire papier : ça a réglé la facturation, rien d'autre. Brévane 2.0 ne remplace pas l'appli : elle la rend intelligente, pour Paris et pour Lyon. Brévane 2.0, c'est enfin une seule entreprise. »*
+**The pitch sentence**: *"Paris digitised the paper form: that fixed invoicing, nothing else. Brévane 2.0 doesn't replace the app: it makes it smart, for Paris and for Lyon. Brévane 2.0 is finally a single company."*
 
-### 8.4 Décisions prises en équipe (et pourquoi)
+### 8.4 Decisions taken as a team (and why)
 
-| # | Décision | Pourquoi |
+| # | Decision | Why |
 |---|---|---|
-| D1 | **Un système unique pour Paris et Lyon**, et non un outil par site | Deux outils reproduiraient le problème de fond : deux mondes jamais fusionnés. La surfacturation lyonnaise vient justement de contrats gérés à Paris et invisibles à Lyon. Un seul système donne aussi enfin des chiffres comparables entre les sites. |
-| D2 | **L'appli du marché sert partout pour la saisie** (compte-rendu, photos, signature), Lyon compris | Elle fonctionne : facture à J+2, 1,8 % de pertes. Elle n'est pas à Lyon pour des raisons de budget (8,4 k€/an) et de lien avec EBP, pas pour un défaut. Refaire la saisie (par la voix, par exemple) serait refaire en moins bien ce qu'elle fait déjà. |
-| D3 | **Notre produit = le cerveau derrière l'appli** : il relie les outils, applique les règles et déclenche les actions | Tout ce qui ne marche pas se passe après la saisie (§6.13) et repose aujourd'hui sur des humains qui servent de câbles (§2.6). |
-| D4 | **Pour la démo, l'entrée est un nouveau compte-rendu au format de l'appli** | On n'a pas la vraie appli, seulement ses exports. Le jury veut voir le système traiter une donnée nouvelle, pas des résultats précalculés. |
-| D5 | **La signature reste dans l'appli.** Si on montre une page de saisie, on y ajoute une zone de signature, et le client reçoit par SMS le récapitulatif de ce qu'il paiera | Une signature électronique simple vaut preuve, c'est ce que fait déjà l'appli à Paris (à faire valider par l'avocat de Brévane). Le récapitulatif signé désamorce les 421 contestations. Il remplace aussi les bons papier perdus : 248 mails « laissés chez le client ». |
-| D6 | **L'assistant vocal devient une option** : répondre aux questions du technicien sur place, pas remplir le compte-rendu | Ce n'est pas la saisie qui coûte (5 min par compte-rendu), c'est l'absence d'information au bon moment (contrat, garantie, pièce probable). C'est aussi ce qui garde le technicien au centre, comme le veut le hackathon. |
+| D1 | **A single system for Paris and Lyon**, not one tool per site | Two tools would reproduce the underlying problem: two worlds never merged. Lyon's overbilling comes precisely from contracts managed in Paris and invisible in Lyon. A single system also finally gives comparable figures between the sites. |
+| D2 | **The off-the-shelf app is used everywhere for data entry** (report, photos, signature), Lyon included | It works: invoice at D+2, 1.8% of losses. It isn't in Lyon for reasons of budget (€8.4k/year) and of the link with EBP, not because of a flaw. Rebuilding data entry (by voice, for instance) would be rebuilding, less well, what it already does. |
+| D3 | **Our product = the brain behind the app**: it connects the tools, applies the rules and triggers the actions | Everything that doesn't work happens after data entry (§6.13) and relies today on people acting as cables (§2.6). |
+| D4 | **For the demo, the input is a new report in the app's format** | We don't have the real app, only its exports. The jury wants to see the system process new data, not precomputed results. |
+| D5 | **The signature stays in the app.** If we show a data entry page, we add a signature area to it, and the customer receives by SMS the summary of what they will pay | A simple electronic signature is valid proof, which is what the app already does in Paris (to be validated by Brévane's lawyer). The signed summary defuses the 421 disputes. It also replaces the lost paper job sheets: 248 e-mails "left at the customer's". |
+| D6 | **The voice assistant becomes an option**: answering the technician's questions on site, not filling in the report | It isn't data entry that costs (5 min per report), it's the lack of information at the right moment (contract, warranty, likely part). It is also what keeps the technician at the centre, as the hackathon wants. |
 
 ---
 
-## 9. La semaine en cours (1er au 5 décembre 2026), pour une démo vivante
-- **190 interventions** : 131 planifiées, 16 en cours, 43 en attente de pièce. Paris 143, Lyon 47.
-- Par type : **95 visites de retour (la moitié de la charge !)**, 50 dépannages, 45 préventives. Par priorité : 68 P1, 61 P2, 61 P3.
-- Par contrat (selon le parc) : 108 hors contrat, 39 Essentiel, 28 Confort, 15 Premium.
-- Pièces attendues : surtout des cartes de régulation (23), puis des compresseurs, électrovannes et pompes (11 chacun).
-- Le planning des techniciens couvre aussi la semaine : 235 jours travaillés, 19 congés, 5 formations, 3 arrêts maladie.
+## 9. The current week (December 1 to 5, 2026), for a live demo
+- **190 visits**: 131 scheduled, 16 in progress, 43 waiting for a part. Paris 143, Lyon 47.
+- By type: **95 return visits (half the load!)**, 50 breakdown calls, 45 preventive visits. By priority: 68 P1, 61 P2, 61 P3.
+- By contract (according to the fleet file): 108 without contract, 39 Essentiel, 28 Confort, 15 Premium.
+- Expected parts: mostly control boards (23), then compressors, solenoid valves and pumps (11 each).
+- The technicians' planning also covers the week: 235 days worked, 19 days of leave, 5 of training, 3 sick days.
 
 ---
 
-## 10. Méthode, hypothèses et limites
-- Le **statut contrat** d'une intervention vient du **parc** (`contrat_id` de l'équipement, valide à la date). Pour les bons lyonnais en texte libre, il vient du contrat du client à la date : 277 des 605 surfacturations reposent sur ce cas, moins certain.
-- La **valorisation** utilise la grille 2026 et les pièces de `pieces_utilisees`. Ce modèle reproduit plus de 95 % des factures existantes. Les montants sont **hors taxes**, sauf les créances (TTC).
-- Une intervention est dite « **perdue** » si elle n'a pas de facture plus de 6 semaines après le passage (règle comptable), et « **encore facturable** » sinon.
-- Les **garanties** sont une borne basse : seules 12,6 % des réparations ont une pièce saisie.
-- Pour les **devis**, le lien entre délai et acceptation est une **corrélation**. Elle est confirmée type par type, mais ce n'est pas une preuve de causalité.
-- Le **délai de paiement** est approximé par les créances non réglées divisées par le chiffre d'affaires TTC sur 12 mois, multiplié par 365.
-- Les **délais promis** sont calculés en heures ouvrées, du lundi au vendredi de 8h à 18h.
-- L'« **absence de réponse écrite** » dans les mails peut cacher une réponse par téléphone.
-- **Effet de l'appli** : comparaison avant/après le 02/06/2025 à Paris, avec Lyon (resté au papier) comme groupe témoin pour neutraliser les saisons. Le « temps passé à faire la liaison » (§2.6) est **déclaré** en entretien, non mesuré.
-- **Gains de l'appli à Lyon** (levier 12), calculés à partir des chiffres de §6.1 :
-  - pertes : 82 k€ en 2025 au taux de 8,6 % ; au taux de l'appli (1,8 %), environ 17 k€, soit ≈ 65 k€/an évités ;
-  - trésorerie : 13 jours de facturation gagnés × 3,6 M€ de chiffre d'affaires TTC lyonnais par an ÷ 365 ≈ 130 k€, une fois.
+## 10. Method, assumptions and limits
+- A visit's **contract status** comes from the **fleet file** (the equipment's `contrat_id`, valid on the date). For Lyon job sheets with free text, it comes from the customer's contract on the date: 277 of the 605 overbillings rely on this less certain case.
+- The **valuation** uses the 2026 rate card and the parts of `pieces_utilisees`. This model reproduces more than 95% of the existing invoices. Amounts are **excluding VAT**, except receivables (including VAT).
+- A visit is called "**lost**" if it has no invoice more than 6 weeks after it took place (accounting rule), and "**still billable**" otherwise.
+- **Warranties** are a lower bound: only 12.6% of repairs have a part entered.
+- For **quotes**, the link between time and acceptance is a **correlation**. It holds type by type, but it is not proof of causation.
+- The **payment time** is approximated by unpaid receivables divided by revenue including VAT over 12 months, multiplied by 365.
+- **Promised times** are computed in working hours, Monday to Friday from 8 a.m. to 6 p.m.
+- "**No written answer**" in the e-mails may hide an answer by phone.
+- **Effect of the app**: before/after comparison around 06/02/2025 in Paris, with Lyon (still on paper) as the control group to neutralise the seasons. The "time spent linking things together" (§2.6) is **stated** in the interviews, not measured.
+- **Gains of the app in Lyon** (lever 12), computed from the figures of §6.1:
+  - losses: €82k in 2025 at the 8.6% rate; at the app's rate (1.8%), about €17k, i.e. ≈ €65k/year avoided;
+  - cash: 13 days of invoicing gained × €3.6M of Lyon revenue incl. VAT a year ÷ 365 ≈ €130k, once.
 
 ---
 
-## 11. Corrections par rapport à la première analyse (faite au chat, avant vérification)
+## 11. Corrections compared with the first analysis (done in chat, before checking)
 
-| Premier chiffre | Chiffre vérifié | Pourquoi |
+| First figure | Checked figure | Why |
 |---|---|---|
-| Lyon : 2 060 bons non facturés, ≈ 376 k€ | **733 perdus (151 k€) + 196 encore facturables (38 k€)** | 1 721 factures sans référence de bon, rapprochées par client et date |
-| Paris : 608 non facturés, 120 k€ | **944 perdus (206 k€) + 110 encore facturables (27 k€)** | Périmètre contrat lu dans le parc, contrôles de fluides et clients absents inclus |
-| Réparé à la 1re visite : 66 % | **69 %** (Paris et Lyon) | Seulement les dépannages terminés |
-| Pièces manquantes hors kit : 60 % | **95 %** | Comparaison avec la vraie liste du kit 2019, pas avec tout le stock camion |
-| Premium : 65 % au-delà de 4 h, médiane 16,5 h | **52 %**, médiane 4,4 h ouvrées | Heures ouvrées et seulement les contrats Premium valides à la date |
-| Préventives manquées : 26 % | **17,5 %** | Seulement les contrats actifs sur les 12 mois complets, Lyon inclus |
-| 90 SIRET en double, 133 Lyonnais dans Sellsy | **53 groupes, 37 Lyonnais** | Les SIRET vides formaient un faux groupe de doublons |
-| Fluides : 3 789 équipements hors contrat, 543 k€ | **3 552 en retard ou jamais contrôlés, 473 k€** | Équipements déjà à jour et clients inactifs exclus |
-| « Personne ne propose de renouvellement » | **Proposition envoyée 304 fois** ; le problème, c'est les **173** oubliées et l'envoi trop tardif | Lecture de la boîte contrats@ |
-| 487 factures Confort/Premium suspectes à Lyon | **605 factures fausses (92 k€)**, recalculées ligne à ligne selon la formule | Les pièces facturées à un client Confort sont légitimes |
+| Lyon: 2,060 job sheets not invoiced, ≈ €376k | **733 lost (€151k) + 196 still billable (€38k)** | 1,721 invoices without a job sheet reference, matched by customer and date |
+| Paris: 608 not invoiced, €120k | **944 lost (€206k) + 110 still billable (€27k)** | Contract scope read in the fleet file, refrigerant checks and absent customers included |
+| Fixed on the first visit: 66% | **69%** (Paris and Lyon) | Only completed breakdown calls |
+| Missing parts outside the kit: 60% | **95%** | Compared with the real 2019 kit list, not with the whole van stock |
+| Premium: 65% beyond 4 h, median 16.5 h | **52%**, median 4.4 working hours | Working hours and only Premium contracts valid on the date |
+| Preventive visits missed: 26% | **17.5%** | Only contracts active over the full 12 months, Lyon included |
+| 90 duplicate SIRET numbers, 133 Lyon customers in Sellsy | **53 groups, 37 Lyon customers** | Empty SIRET numbers formed a fake group of duplicates |
+| Refrigerants: 3,789 pieces of equipment without contract, €543k | **3,552 overdue or never checked, €473k** | Equipment already up to date and inactive customers excluded |
+| "Nobody offers renewals" | **Offer sent 304 times**; the problem is the **173** forgotten and sending too late | Reading the contrats@ mailbox |
+| 487 suspicious Confort/Premium invoices in Lyon | **605 wrong invoices (€92k)**, recomputed line by line by plan | Parts invoiced to a Confort customer are legitimate |
 
 ---
 
-## 12. Glossaire
-- **Dépannage / revisite (retour)** : intervention pour une panne, puis seconde visite, souvent après commande d'une pièce.
-- **P1, P2, P3** : urgence. P1 = perte de froid ou cuisine à l'arrêt, objectif le jour même ; P2 = 24 h ; P3 = le reste.
-- **Bon d'intervention** : compte-rendu papier, en 3 exemplaires, signé par le client (Lyon).
-- **Contrôle d'étanchéité** : contrôle réglementaire des fuites de fluide frigorigène, inscrit dans un registre contrôlé par la **DREAL**.
-- **Avoir** : facture négative. Remboursement d'un fabricant au titre de la garantie, ou correction d'une facture client.
-- **Délai de paiement (DSO)** : nombre moyen de jours pour être payé.
-- **Administration des ventes (ADV)** : le service qui rédige les devis.
-- **Procédure de sauvegarde** : protection judiciaire avant cessation de paiements. Les dettes antérieures au 14/10/2026 sont gelées et un plan de redressement est à présenter.
-- **Renouvellement exprès / tacite** : le contrat s'arrête sans signature du client / le contrat se renouvelle tout seul.
+## 12. Glossary
+- **Breakdown call / return visit**: a visit for a breakdown, then a second visit, often after ordering a part. In the data: `depannage` / `revisite` (Lyon: `DEP` / `RETOUR`).
+- **P1, P2, P3**: urgency. P1 = loss of cooling or kitchen stopped, target the same day; P2 = 24 h; P3 = the rest.
+- **Job sheet** (`bon d'intervention`): paper report, in 3 copies, signed by the customer (Lyon).
+- **Leak check** (`contrôle d'étanchéité`): regulatory check for refrigerant leaks, recorded in a register inspected by the **DREAL** (regional environment authority).
+- **Credit note** (`avoir`): a negative invoice. A manufacturer's refund under warranty, or the correction of a customer invoice.
+- **Payment time (DSO)**: average number of days to get paid.
+- **Sales administration** (`ADV`): the team that writes the quotes.
+- **Safeguard proceedings** (`procédure de sauvegarde`): court protection before insolvency. Debts from before 10/14/2026 are frozen and a recovery plan must be presented.
+- **Renewal on request / automatic renewal** (`exprès` / `tacite`): the contract ends without the customer's signature / the contract renews by itself.

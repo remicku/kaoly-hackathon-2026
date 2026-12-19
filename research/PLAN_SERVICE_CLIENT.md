@@ -1,204 +1,204 @@
-> Plan de travail : automatisation du service client et de l’ADV (appels, devis, relances, factures, renouvellements, recouvrement). Chiffres issus de [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md), reproductibles avec `audit_brevane.py`.
+> Work plan: automating customer service and sales administration (calls, quotes, follow-ups, invoices, renewals, collection). Figures from [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md), reproducible with `audit_brevane.py`. Written before the build; the names below are those of the plan, the code then used its own (see the README).
 
-# Plan — « Brévane 2.0 : le service client et l'ADV qui tournent tout seuls »
+# Plan: "Brévane 2.0: customer service and sales administration that run on their own"
 
 ## Context
 
-La PDG demande : *« L'IA peut-elle absorber la charge du service client et de l'ADV ? »*. Les 2 postes demandés (service client, ADV) ont été **refusés** par l'administratrice judiciaire, et le tribunal attend **de la trésorerie dès le 1er semestre 2027**.
-Les données (voir [research/KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) §6.3, 6.6–6.8) montrent que les 6 flux à automatiser sont des **règles connues mais appliquées trop tard ou par personne** :
+The CEO asks: *"Can AI absorb the load of customer service and sales administration?"*. The 2 positions requested (customer service, sales administration) were **refused** by the court administrator, and the court expects **cash from the first half of 2027**.
+The data (see [research/KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) §6.3, 6.6–6.8) shows that the 6 flows to automate are **known rules applied too late or by nobody**:
 
-| Flux | Fuite chiffrée (reproductible via `research/audit_brevane.py`) |
+| Flow | Leak in figures (reproducible with `research/audit_brevane.py`) |
 |---|---|
-| Appels | 93 113 appels, 14,8 % perdus (32 % lundi 8h–10h), **≥ 25 % = « il arrive quand ? »**, 42,5 % d'appelants non identifiés, 44 % des mails SAV sont des relances. Files Comptabilité et Commercial : 4 880 appels, ≈ 12 % non décrochés ; au moins 2 950 appels décrochés portent sur un devis ou une facture |
-| Devis | Envoyés en 5–7 j (médiane). Acceptation **42 % si ≤ 2 j contre 27 % si > 14 j**. 1 979 devis sans réponse jamais relancés. Devis demandé par un technicien : 8 j après son passage |
-| Relances | Aucun processus pour les devis, aucune info proactive au client |
-| Factures | **306 bons encore facturables (≈ 64 k€)** avant la limite des 6 semaines. Lyon : 8 j pour ressaisir un bon puis 15 j pour facturer |
-| Renouvellements | **84 % de renouvellement avec la proposition, 33 % sans**. 65 contrats à échéance sous 90 j (85 k€/an) |
-| Recouvrement | **966 factures en retard jamais relancées (800 k€)**. Délai de paiement réel 72 j ; à 50 j → **≈ 1,06 M€ de trésorerie** |
+| Calls | 93,113 calls, 14.8% lost (32% on Mondays 8–10 a.m.), **≥ 25% = "when is he coming?"**, 42.5% of callers not identified, 44% of after-sales e-mails are chasers. Accounting and Sales queues: 4,880 calls, ≈ 12% not answered; at least 2,950 answered calls are about a quote or an invoice |
+| Quotes | Sent in 5–7 d (median). Accepted **42% if ≤ 2 d against 27% if > 14 d**. 1,979 quotes without an answer never followed up. Quote requested by a technician: 8 d after the visit |
+| Follow-ups | No process for quotes, no proactive information to the customer |
+| Invoices | **306 job sheets still billable (≈ €64k)** before the 6-week limit. Lyon: 8 d to type a job sheet in again, then 15 d to invoice |
+| Renewals | **84% renewed with the offer, 33% without**. 65 contracts expiring within 90 d (€85k/year) |
+| Collection | **966 overdue invoices never chased (€800k)**. Real payment time 72 d; at 50 d → **≈ €1.06M of cash** |
 
-Choix validés : **deux piliers à parts égales** sur un même moteur de règles :
-1. **Agent client** (téléphone/voix + WhatsApp + mail) ;
-2. **Cockpit du matin** : file d'actions prêtes, validées en 1 clic (devis, relances, factures, renouvellements, recouvrement).
+Choices made: **two pillars of equal weight** on the same rules engine:
+1. **Customer agent** (phone/voice + WhatsApp + e-mail);
+2. **Morning cockpit**: a queue of ready actions, approved in 1 click (quotes, follow-ups, invoices, renewals, collection).
 
 ---
 
-## Architecture (une seule app déployée)
+## Architecture (a single deployed app)
 
 ```
-data/*.csv|jsonl ──► Ingestion (Paris + Lyon, normalisé) ──► SQLite en mémoire au démarrage
+data/*.csv|jsonl ──► Ingestion (Paris + Lyon, normalised) ──► in-memory SQLite at startup
                                     │
-                          MOTEUR DE RÈGLES (déterministe, Python)
-     identité client · contrat/périmètre (parc) · tarif 2026 · échéances · 6 semaines · paliers
+                          RULES ENGINE (deterministic, Python)
+     customer identity · contract/scope (fleet) · 2026 rates · due dates · 6 weeks · stages
                 │                                         │
-        AGENT CLIENT (LLM + outils)               GÉNÉRATEURS D'ACTIONS (cockpit)
-   web chat + micro · WhatsApp (Twilio)     devis · relances · factures · renouv. · recouvrement
+        CUSTOMER AGENT (LLM + tools)               ACTION GENERATORS (cockpit)
+   web chat + mic · WhatsApp (Twilio)        quotes · follow-ups · invoices · renewals · collection
                 │                                         │
-                └──────────► OUTBOX (journal visible + envoi réel vers destinataire démo) ◄──┘
+                └──────────► OUTBOX (visible log + real sending to the demo recipient) ◄──┘
 ```
 
-- **Stack** (CLAUDE.md global) : FastAPI (uv, async, httpx) + Vite/React/TS. **Un seul conteneur Docker** : FastAPI sert le build front → zéro CORS, zéro URL localhost.
+- **Stack** (global CLAUDE.md): FastAPI (uv, async, httpx) + Vite/React/TS. **A single Docker container**: FastAPI serves the front build → no CORS, no localhost URL.
 
-### Hébergement gratuit : Hugging Face Spaces (Docker)
-| Option | Gratuit ? | Pour nous |
+### Free hosting: Hugging Face Spaces (Docker)
+| Option | Free? | For us |
 |---|---|---|
-| **Hugging Face Spaces, SDK Docker** (choix) | Oui, sans carte bancaire | 2 vCPU, **16 Go de RAM** ; URL publique HTTPS `https://<user>-<space>.hf.space` ; mise en veille seulement après **48 h** sans visite, donc pas de démarrage à froid pendant le jugement ; secrets (clé API) dans les réglages du Space ; webhook Twilio possible |
-| Render (offre gratuite, en secours) | Oui | 512 Mo de RAM ; **veille après 15 min**, avec ≈ 1 min de réveil : risque que le vérificateur automatique tombe sur un délai dépassé |
-| Railway, Fly.io | Non (crédit d'essai seulement) | écartés |
-| Vercel | Oui pour le front | fonctions Python trop limitées pour charger 47 Mo de données ; écarté |
+| **Hugging Face Spaces, Docker SDK** (choice) | Yes, without a credit card | 2 vCPU, **16 GB of RAM**; public HTTPS URL `https://<user>-<space>.hf.space`; sleeps only after **48 h** without a visit, so no cold start during judging; secrets (API key) in the Space settings; Twilio webhook possible |
+| Render (free plan, as a backup) | Yes | 512 MB of RAM; **sleeps after 15 min**, with ≈ 1 min to wake up: risk that the automatic checker hits a timeout |
+| Railway, Fly.io | No (trial credit only) | ruled out |
+| Vercel | Yes for the front | Python functions too limited to load 47 MB of data; ruled out |
 
-- **Déploiement** : `Dockerfile` en 2 étapes (build Vite, puis Python + uv, `uvicorn backend.app:app --host 0.0.0.0 --port 7860`). Envoi avec `hf upload` (skill `hf-cli`), qui gère les 2 fichiers de plus de 10 Mo (`interventions_idf.csv`, `courriels.jsonl`). Le dépôt GitHub public reste la source ; le Space en est une copie.
-- **Démarrage rapide** : au build Docker, un script précalcule les données (CSV → SQLite + files d'actions) pour que l'app réponde en moins de 2 s au réveil.
-- **Ce qui n'est pas gratuit** : les appels à l'API Claude (quelques euros pour la journée ; cache des réponses identiques) et Twilio, couvert par le crédit d'essai gratuit (sandbox WhatsApp). Mail de démo : SMTP Gmail de l'équipe ou Resend (offre gratuite).
-- **À vérifier dès 10h30** : l'URL `.hf.space` s'ouvre en navigation privée sans compte Hugging Face, et `check_submission.py` l'accepte.
-- **LLM** : Claude via SDK Anthropic, modèle et clés en variables d'env (`ANTHROPIC_MODEL`, `ANTHROPIC_API_KEY`). Charger le skill `claude-api` avant d'écrire ce code (tool use).
-- **Principe clé, à afficher dans l'UI et le schéma** : *l'IA comprend et rédige ; les montants, dates et statuts contrat viennent du moteur de règles.* Le LLM n'invente jamais un chiffre.
+- **Deployment**: a 2-stage `Dockerfile` (Vite build, then Python + uv, `uvicorn backend.app:app --host 0.0.0.0 --port 7860`). Upload with `hf upload` (`hf-cli` skill), which handles the 2 files over 10 MB (`interventions_idf.csv`, `courriels.jsonl`). The public GitHub repository stays the source; the Space is a copy.
+- **Fast startup**: at Docker build time, a script precomputes the data (CSV → SQLite + action queues) so the app answers in less than 2 s when it wakes up.
+- **What isn't free**: calls to the Claude API (a few euros for the day; identical answers cached) and Twilio, covered by the free trial credit (WhatsApp sandbox). Demo e-mail: the team's Gmail SMTP or Resend (free plan).
+- **To check from 10:30 a.m.**: the `.hf.space` URL opens in a private window without a Hugging Face account, and `check_submission.py` accepts it.
+- **LLM**: Claude through the Anthropic SDK, model and keys in environment variables (`ANTHROPIC_MODEL`, `ANTHROPIC_API_KEY`). Load the `claude-api` skill before writing that code (tool use).
+- **Key principle, to show in the UI and the diagram**: *the AI understands and writes; amounts, dates and contract statuses come from the rules engine.* The LLM never invents a figure.
 
-### Réutiliser l'existant
-- [research/audit_brevane.py](audit_brevane.py) : `rd_ly`, `num`, `day`, `minutes`, `labor`, `contract_end`, `valid_contract`, `client_contract`, `expected_idf`, `expected_ly`, `idf_formule`, `ly_formule`, `business_hours`, et la logique des sections `facturation`, `contrats`, `devis`, `creances`, `appels`. → extraire dans `backend/engine/` (au lieu de réécrire), avec des tests qui retrouvent les chiffres de la KB (306 / 64 k€, 966 / 800 k€, 65 / 85 k€).
-- [examples/load_data.py](../examples/load_data.py) : `parse_french_number`, `parse_lyon_duration_minutes`, `load_csv`, `iter_jsonl`.
+### Reuse what exists
+- [research/audit_brevane.py](audit_brevane.py): `rd_ly`, `num`, `day`, `minutes`, `labor`, `contract_end`, `valid_contract`, `client_contract`, `expected_paris`, `expected_lyon`, `paris_plan`, `lyon_plan`, `business_hours`, and the logic of the `billing`, `contracts`, `quotes`, `receivables`, `calls` sections. → extract into `backend/engine/` (instead of rewriting), with tests that find the KB's figures again (306 / €64k, 966 / €800k, 65 / €85k).
+- [examples/load_data.py](../examples/load_data.py): `parse_french_number`, `parse_lyon_duration_minutes`, `load_csv`, `iter_jsonl`.
 
-### Fichiers à créer (structure)
-- `backend/app.py` (FastAPI, routes `/api/...`, sert `frontend/dist`)
+### Files to create (structure)
+- `backend/app.py` (FastAPI, `/api/...` routes, serves `frontend/dist`)
 - `backend/engine/{load,identity,contracts,pricing,receivables,renewals,quotes,billing}.py`
-- `backend/agent/{tools,agent,channels}.py` (outils de l'agent, boucle tool use, adaptateurs web/WhatsApp)
-- `backend/outbox.py` (tout envoi passe ici)
-- `frontend/src/` : `Cockpit`, `AgentConsole` (chat + micro), `ActionCard`, `ImpactBar`
-- `tests/` (pytest sur le moteur), `README.md` (URL, démo, schéma IA en Mermaid en haut)
+- `backend/agent/{tools,agent,channels}.py` (the agent's tools, tool use loop, web/WhatsApp adapters)
+- `backend/outbox.py` (every message goes through here)
+- `frontend/src/`: `Cockpit`, `AgentConsole` (chat + mic), `ActionCard`, `ImpactBar`
+- `tests/` (pytest on the engine), `README.md` (URL, demo, AI diagram in Mermaid at the top)
 
 ---
 
-## Pilier 1 — Agent client (appels, WhatsApp, mails)
+## Pillar 1: customer agent (calls, WhatsApp, e-mails)
 
-**Ce que l'agent traite** (un seul numéro, un seul agent, qui reconnaît la demande et l'oriente) :
+**What the agent handles** (a single number, a single agent, which recognises the request and routes it):
 
-| Motif d'appel | Volume sur 2 ans (borne basse : 30 % des motifs sont vides) | Ce que fait l'agent |
+| Call reason | Volume over 2 years (lower bound: 30% of reasons are empty) | What the agent does |
 |---|---|---|
-| « Il arrive quand, le technicien ? » | ≥ 25 % des appels décrochés | Créneau, statut, pièce attendue, délai garanti par le contrat |
-| Nouvelle panne | 12 240 | Crée la demande avec la priorité, l'échéance du contrat et le prix annoncé |
-| **Devis** | 1 040 appels « devis » + notes « relance devis » (240), « devis pas reçu » (236), « veut le devis avant vendredi » (290) | Voir ci-dessous |
-| **Facture** | 1 323 appels « facture » + notes « paiement en cours » (247), « conteste facture » (240), « dit qu'il est sous contrat » (160), « demande duplicata » (131) | Voir ci-dessous |
-| Attestation de contrôle des fluides | 1 084 | Statut du contrôle, sinon proposition au tarif officiel |
+| "When is the technician coming?" | ≥ 25% of answered calls | Time slot, status, expected part, time guaranteed by the contract |
+| New breakdown | 12,240 | Creates the request with the priority, the contract's deadline and the quoted price |
+| **Quote** | 1,040 "quote" calls + notes "chasing the quote" (240), "quote not received" (236), "wants the quote before Friday" (290) | See below |
+| **Invoice** | 1,323 "invoice" calls + notes "payment in progress" (247), "disputes the invoice" (240), "says he is under contract" (160), "asks for a copy" (131) | See below |
+| Refrigerant check certificate | 1,084 | Status of the check, otherwise an offer at the official rate |
 
-**Appels pour un devis**
-- *« Je veux un devis »* : l'agent qualifie le besoin (équipement du parc, réparation, remplacement ou contrat), puis appelle `creer_devis`. Le devis part pendant l'appel, par mail ou WhatsApp. Au-delà du seuil, il part en validation ADV avec un délai annoncé au client.
-- *« Mon devis, vous l'avez envoyé ? »* : l'agent lit `devis.csv` (statut, date d'envoi, montant). S'il est envoyé, il le renvoie tout de suite ; s'il est à envoyer, il le fait remonter en tête de la file ADV avec la date limite donnée par le client (« avant vendredi »).
-- *« J'accepte le devis »* : l'acceptation est enregistrée, et l'intervention ou la commande de pièce est proposée.
+**Calls about a quote**
+- *"I want a quote"*: the agent qualifies the need (equipment from the fleet, repair, replacement or contract), then calls `create_quote`. The quote goes out during the call, by e-mail or WhatsApp. Above the threshold, it goes to sales administration for approval, with a time announced to the customer.
+- *"Did you send my quote?"*: the agent reads `devis.csv` (status, send date, amount). If it was sent, it sends it again right away; if it is still to send, it moves it to the top of the sales admin queue with the deadline the customer gave ("before Friday").
+- *"I accept the quote"*: the acceptance is recorded, and the visit or the part order is offered.
 
-**Appels pour une facture**
-- *« Envoyez-moi un duplicata »* : la facture (Sage ou EBP) est renvoyée tout de suite.
-- *« Combien je vous dois ? » / « J'ai payé »* : l'agent donne les factures ouvertes, leurs échéances et le montant restant. Si le client annonce un paiement, la relance de recouvrement est **suspendue** quelques jours et le recouvrement est prévenu.
-- *« Je conteste, je suis sous contrat »* : l'agent vérifie dans le parc si l'équipement est couvert et ce que la formule inclut, puis explique la ligne contestée. Il **ne fait pas d'avoir** : il transmet au service comptable un ticket avec son diagnostic (facture, contrat, ligne en cause) et la relance de cette facture est gelée. Il n'y a pas de file « factures fausses » dans le cockpit.
-- *« Je peux payer en plusieurs fois ? »* : jamais décidé par l'agent ; transmis au recouvrement avec le contexte.
+**Calls about an invoice**
+- *"Send me a copy"*: the invoice (Sage or EBP) is sent again right away.
+- *"How much do I owe you?" / "I've paid"*: the agent gives the open invoices, their due dates and the amount left. If the customer announces a payment, the collection reminder is **paused** for a few days and collection is told.
+- *"I dispute this, I'm under contract"*: the agent checks in the fleet file whether the equipment is covered and what the plan includes, then explains the disputed line. It **issues no credit note**: it passes a ticket with its diagnosis (invoice, contract, line in question) to accounting and the reminders for that invoice are frozen. There is no "wrong invoices" queue in the cockpit.
+- *"Can I pay in instalments?"*: never decided by the agent; passed on to collection with the context.
 
-**Outils de l'agent** (fonctions déterministes) :
-1. `identifier_client(téléphone | nom | enseigne | SIRET)` : Sellsy + EBP, fusion des doublons SIRET (en excluant les SIRET vides), gestion des 37 Lyonnais recréés dans Sellsy.
-2. `statut_intervention(client)` : lit `interventions_planifiees.csv` (créneau, statut, pièce attendue). Répond à « il arrive quand ? ».
-3. `couverture_contrat(client, équipement)` : formule, périmètre réel lu dans le **parc**, délai garanti (Premium 4 h, Confort 24 h, Essentiel 48 h).
-4. `creer_demande(client, équipement, symptôme)` : priorité + **échéance contractuelle** calculée, prix annoncé (79 € + 92 €/h, ou « inclus dans votre contrat »).
-5. `etat_compte(client)` : factures ouvertes, échéances, relances déjà faites, devis en attente.
-6. `creer_devis(client, besoin)` : devis client chiffré (voir pilier 2, « Devis client »).
-7. `statut_devis(client | numéro)` : où en est un devis ; le renvoyer ou le faire remonter dans la file ADV.
-8. `envoyer_facture(numéro)` : duplicata par mail ou WhatsApp (vers le destinataire démo).
-9. `signaler_paiement(client, facture)` : suspend la relance et prévient le recouvrement.
-10. `ouvrir_ticket(service, résumé, ID sources)` : contestation, échéancier, demande hors règles.
-11. `demande_attestation_fluides` (1 084 appels la réclament) : statut du contrôle, sinon proposition de contrôle au tarif officiel.
+**The agent's tools** (deterministic functions; names of the plan, final names in `backend/agent/tools.py`):
+1. `identify_customer(phone | name | chain | SIRET)`: Sellsy + EBP, merging SIRET duplicates (excluding empty SIRET numbers), handling the 37 Lyon customers created again in Sellsy.
+2. `get_visit_status(customer)`: reads `interventions_planifiees.csv` (time slot, status, expected part). Answers "when is he coming?".
+3. `get_contract_coverage(customer, equipment)`: plan, real scope read in the **fleet file**, guaranteed time (Premium 4 h, Confort 24 h, Essentiel 48 h).
+4. `create_service_request(customer, equipment, symptom)`: priority + computed **contractual deadline**, quoted price (€79 + €92/h, or "included in your contract").
+5. `get_account_status(customer)`: open invoices, due dates, reminders already sent, pending quotes.
+6. `create_quote(customer, need)`: priced customer quote (see pillar 2, "Customer quote").
+7. `get_quote_status(customer | number)`: where a quote stands; send it again or move it up the sales admin queue.
+8. `send_invoice_copy(number)`: copy by e-mail or WhatsApp (to the demo recipient).
+9. `report_payment(customer, invoice)`: pauses the reminders and tells collection.
+10. `open_ticket(team, summary, source ids)`: dispute, payment plan, request outside the rules.
+11. `get_leak_check_status` (1,084 calls ask for it): status of the check, otherwise an offer of a check at the official rate.
 
-**Canaux**
-- **Web chat + micro dans la page** (Web Speech API fr-FR, gratuit) : c'est ce que le jury teste en 1 clic.
-- **Vrai bot WhatsApp** via **Twilio WhatsApp Sandbox**, branché sur le même `/api/agent` : ≈ 45–60 min une fois le backend déployé (webhook + signature + 1 adaptateur). Voir la réponse détaillée plus bas.
-- **Mails** : rejouer de vrais fils `sav@` / `sav-lyon@` du jeu de données (« Toujours personne ?? ») → brouillon de réponse en 1 clic.
+**Channels**
+- **Web chat + mic in the page** (Web Speech API, free): that's what the jury tests in 1 click.
+- **A real WhatsApp bot** through the **Twilio WhatsApp Sandbox**, plugged into the same `/api/agent`: ≈ 45–60 min once the backend is deployed (webhook + signature + 1 adapter). See the detailed answer below.
+- **E-mails**: replay real `sav@` / `sav-lyon@` threads of the dataset ("Toujours personne ??", still nobody) → draft reply in 1 click.
 
-**Escalade humaine** : panne P1, contestation de facture, demande d'échéancier, devis au-dessus du seuil, client énervé, ou ≥ 2 échecs d'identification → ticket transmis au conseiller avec le résumé déjà rédigé.
+**Human escalation**: P1 breakdown, invoice dispute, payment plan request, quote above the threshold, angry customer, or ≥ 2 failed identifications → ticket passed to the advisor with the summary already written.
 
-## Pilier 2 — Cockpit du matin (5 files sur le même moteur)
+## Pillar 2: morning cockpit (5 queues on the same engine)
 
-Chaque carte d'action affiche **le vrai client, le vrai montant, les ID sources** (facture, contrat, bon), le texte généré par l'IA, et deux boutons : **Valider et envoyer** et **Modifier**. En tête de page, une barre d'impact calculée en direct : € récupérables, heures libérées.
+Each action card shows **the real customer, the real amount, the source ids** (invoice, contract, job sheet), the text generated by the AI, and two buttons: **Approve and send** and **Edit**. At the top of the page, an impact bar computed live: € recoverable, hours freed.
 
-| File | Règle appliquée | Action générée |
+| Queue | Rule applied | Action generated |
 |---|---|---|
-| **Factures à émettre** | Bon sans facture, < 6 semaines. Lyon : rapprochement client + date pour les 1 721 factures sans réf. de bon | Facture pré-calculée (grille 2026 × contrat × périmètre parc) |
-| **Recouvrement** | En retard et `nb_relances = 0` en priorité ; paliers J+1 mail courtois, J+15 rappel, J+30 appel, J+45 mise en demeure (validation humaine obligatoire) | Mail par palier ; ton différent pour les **chaînes** (contact du siège, pas de menace) |
-| **Renouvellements** | Renouvellement exprès (signés depuis 2023), échéance = `dernier_renouvellement` (ou `date_debut`) + 1 an, **envoi à J−60** | Proposition + formule recommandée d'après les pannes réelles (ex. Essentiel → Confort) |
-| **Devis client** | Voir ci-dessous | Devis prêt à envoyer au client |
-| **Relances** | Devis client envoyé sans réponse à J+3 / J+7 ; demande client restée sans nouvelle | Relance personnalisée (mail ou WhatsApp) |
+| **Invoices to issue** | Job sheet without an invoice, < 6 weeks. Lyon: matching by customer + date for the 1,721 invoices without a job sheet reference | Precomputed invoice (2026 rate card × contract × fleet scope) |
+| **Collection** | Overdue and `nb_relances = 0` first; stages D+1 courteous e-mail, D+15 reminder, D+30 call, D+45 formal notice (human approval required) | E-mail per stage; a different tone for **chains** (head office contact, no threats) |
+| **Renewals** | Renewal on request (signed since 2023), expiry = `dernier_renouvellement` (or `date_debut`) + 1 year, **sent at D−60** | Offer + recommended plan based on the real breakdowns (e.g. Essentiel → Confort) |
+| **Customer quotes** | See below | Quote ready to send to the customer |
+| **Follow-ups** | Customer quote sent without an answer at D+3 / D+7; customer request left without news | Personalised follow-up (e-mail or WhatsApp) |
 
-### Devis client (le devis que reçoit le client)
-Un client demande un prix au téléphone, sur WhatsApp ou par mail (« combien pour changer mon compresseur ? », « je veux un contrat ») → il reçoit **un vrai devis chiffré, en minutes au lieu de 5–7 j**.
-- **Entrées** : la demande du client (via l'agent) ou une demande en attente dans `devis.csv` (`a_envoyer`), plus le client, son parc d'équipements et son contrat.
-- **Chiffrage déterministe** :
-  - **réparation** : pièces au prix catalogue (`catalogue_pieces.csv`), main d'œuvre 92 ou 86 €/h, déplacement 79 ou 69 €, avec ce qui est **inclus dans son contrat** déduit ;
-  - **contrat de maintenance** : 480 / 890 / 1 450 € + prix par équipement réellement présent dans son parc, avec la comparaison « vous avez dépensé X € hors contrat sur 12 mois » ;
-  - **remplacement d'équipement** : pas de catalogue d'appareils dans les données, donc fourchette tirée des devis acceptés du même type (`objet`), affichée comme telle (« basé sur N devis similaires »).
-- **Sortie** : devis lisible (page web ou PDF) avec lignes, HT/TTC, validité, lien « J'accepte ». L'acceptation met à jour le statut, visible dans le cockpit.
-- **Validation** : sous un seuil (ex. 1 500 € HT), envoi direct par l'agent ; au-dessus, carte dans le cockpit pour validation par l'ADV.
-- **Argument chiffré** : acceptation 42 % si envoyé en ≤ 2 j contre 27 % au-delà de 14 j ; 66 messages « sans retour d'ici vendredi, on part avec un concurrent ».
+### Customer quote (the quote the customer receives)
+A customer asks for a price on the phone, on WhatsApp or by e-mail ("how much to change my compressor?", "I want a contract") → they receive **a real priced quote, in minutes instead of 5–7 d**.
+- **Inputs**: the customer's request (through the agent) or a pending request in `devis.csv` (`a_envoyer`), plus the customer, their equipment fleet and their contract.
+- **Deterministic pricing**:
+  - **repair**: parts at catalogue price (`catalogue_pieces.csv`), labour €92 or €86/h, call-out €79 or €69, with what is **included in their contract** deducted;
+  - **maintenance contract**: €480 / €890 / €1,450 + a price per piece of equipment really in their fleet, with the comparison "you spent €X without a contract over 12 months";
+  - **equipment replacement**: no appliance catalogue in the data, so a range drawn from accepted quotes of the same type (`objet`), shown as such ("based on N similar quotes").
+- **Output**: a readable quote (web page or PDF) with lines, excl./incl. VAT, validity, an "I accept" link. Accepting updates the status, visible in the cockpit.
+- **Approval**: below a threshold (e.g. €1,500 excl. VAT), sent directly by the agent; above, a card in the cockpit for sales administration to approve.
+- **Argument in figures**: 42% accepted if sent within ≤ 2 d against 27% beyond 14 d; 66 messages "no answer by Friday, we'll go with a competitor".
 
-**Le fil conducteur à mettre en scène** : le même cerveau sert le client et le bureau. Ce que le client demande à l'agent (devis, contrat) apparaît dans le cockpit, et ce que le bureau valide part chez le client.
+**The thread to show**: the same brain serves the customer and the office. What the customer asks the agent (quote, contract) appears in the cockpit, and what the office approves goes to the customer.
 
 ---
 
-## Pièges (et parades)
+## Traps (and how to avoid them)
 
-**Disqualification / jugement**
-1. **Faux chiffres** : aucun KPI codé en dur. Tout se calcule au démarrage depuis les CSV, et chaque carte montre ses ID sources. Pas de `setTimeout` qui imite l'IA.
-2. **Boutons morts** : « Envoyer » doit vraiment envoyer : écriture dans l'**outbox** visible, plus envoi réel (mail / WhatsApp) vers un **destinataire démo** défini dans `.env`.
-3. **Contacter de vraies personnes** : les données sont synthétiques mais les e-mails ou téléphones peuvent exister. **Tout envoi est redirigé** vers `DEMO_RECIPIENT_*`, jamais vers le contact du jeu de données. À afficher clairement dans l'UI (« mode démo : envoyé à … »).
-4. **Localhost** : déployer le squelette avant 11h30 ; `scripts/check_submission.py` à 17h.
-5. **Pas de mur de login** : la page d'accueil donne 2 entrées, « Je suis un client » et « Je suis au bureau ».
+**Disqualification / judging**
+1. **Fake figures**: no hard-coded KPI. Everything is computed at startup from the CSV files, and each card shows its source ids. No `setTimeout` faking the AI.
+2. **Dead buttons**: "Send" must really send: a line in the visible **outbox**, plus real sending (e-mail / WhatsApp) to a **demo recipient** set in `.env`.
+3. **Contacting real people**: the data is synthetic but the e-mails or phone numbers may exist. **Every message is redirected** to `DEMO_RECIPIENT_*`, never to the dataset's contact. To be shown clearly in the UI ("demo mode: sent to …").
+4. **Localhost**: deploy the skeleton before 11:30 a.m.; `scripts/check_submission.py` at 5 p.m.
+5. **No login wall**: the home page gives 2 entries, "I'm a customer" and "I'm at the office".
 
-**Données**
-6. **Date de référence** : le planning couvre le 1er au 5 déc. 2026, l'export date du 01/12. On fige une « date du jour » `DEMO_TODAY=2026-12-02` (variable d'env), **affichée** dans l'UI. Sinon « il arrive quand ? » ne renvoie rien, et les échéances et retards sont faux.
-7. **Lyon** : `;`, BOM, `1 140,00`, dates `jj/mm/aa`, factures sans réf. de bon → rapprochement obligatoire, sinon la non-facturation lyonnaise est surestimée d'un facteur 2 à 3.
-8. **Contrat** : le périmètre se lit dans `parc_equipements.contrat_id`, pas « le client a un contrat ». `date_fin` est vide pour les contrats actifs.
-9. **Doublons** : 53 SIRET en double ; exclure les SIRET vides. L'agent doit gérer « j'ai deux comptes ».
-10. **Appelant inconnu** (42,5 %) : l'agent doit pouvoir identifier le client par nom, enseigne, adresse ou numéro de bon.
+**Data**
+6. **Reference date**: the planning covers December 1 to 5, 2026, the export is dated 12/01. Freeze a "today" `DEMO_TODAY=2026-12-02` (environment variable), **shown** in the UI. Otherwise "when is he coming?" returns nothing, and due dates and delays are wrong.
+7. **Lyon**: `;`, BOM, `1 140,00`, `dd/mm/yy` dates, invoices without a job sheet reference → matching required, otherwise Lyon's missed invoicing is overestimated by a factor of 2 to 3.
+8. **Contract**: the scope is read in `parc_equipements.contrat_id`, not "the customer has a contract". `date_fin` is empty for active contracts.
+9. **Duplicates**: 53 duplicate SIRET numbers; exclude empty SIRET numbers. The agent must handle "I have two accounts".
+10. **Unknown caller** (42.5%): the agent must be able to identify the customer by name, chain, address or job sheet number.
 
-**IA / produit**
-11. **Hallucination de montant ou de clause** : montants issus des outils uniquement ; les clauses viennent de `conditions_contrats_2026.md` et `grille_tarifaire_2026.md` (cités). Garde-fou : si la réponse contient un montant absent des sorties d'outils → refus.
-12. **Coût et latence** : ne pas générer 966 mails au chargement. Les textes sont générés **à l'ouverture d'une carte**, et la file se remplit par règles.
-13. **Recouvrement délicat** : la mise en demeure n'est jamais automatique (validation humaine). Les chaînes menacent de partir : stratégie dédiée. Mentionner l'indemnité forfaitaire de 40 € et les pénalités de retard (art. L441-10 du Code de commerce) uniquement au palier mise en demeure. La procédure de sauvegarde gèle les **dettes de Brévane**, pas ses créances : relancer est légitime.
-14. **Renouvellement tacite** : contrats signés avant 2023 → pas de proposition à envoyer. Ne pas gonfler la file.
-15. **Message social** : on ne parle **pas** de remplacer des gens (engagement : aucun licenciement). On parle d'**absorber la charge des 2 postes refusés** et de rendre du temps aux préventives et au téléphone sortant.
-16. **Dispersion** : 6 flux × 2 personnes. Le moteur d'abord, puis un composant `ActionCard` générique réutilisé par les 5 files.
+**AI / product**
+11. **Hallucinated amount or clause**: amounts from the tools only; clauses come from `conditions_contrats_2026.md` and `grille_tarifaire_2026.md` (quoted). Guard: if the answer contains an amount missing from the tool outputs → refused.
+12. **Cost and latency**: don't generate 966 e-mails at load time. Texts are generated **when a card is opened**, and the queue is filled by rules.
+13. **Sensitive collection**: the formal notice is never automatic (human approval). Chains threaten to leave: a dedicated strategy. Mention the €40 fixed recovery fee and the late-payment penalties (art. L441-10 of the French Commercial Code) at the formal notice stage only. The safeguard proceedings freeze **Brévane's debts**, not its receivables: chasing is legitimate.
+14. **Automatic renewal**: contracts signed before 2023 → no offer to send. Don't inflate the queue.
+15. **Social message**: we do **not** talk about replacing people (commitment: no layoffs). We talk about **absorbing the load of the 2 refused positions** and giving time back to preventive visits and outbound calls.
+16. **Scattering**: 6 flows × 2 people. The engine first, then a generic `ActionCard` component reused by the 5 queues.
 
-## Réponse : un vrai bot WhatsApp, est-ce beaucoup plus long ?
+## Answer: is a real WhatsApp bot much longer?
 
-**Non, si l'agent est déjà une API déployée : compter ≈ 45–60 min.** Mais il y a 3 contraintes :
-- **Twilio Sandbox** (recommandé) : mise en place en 15 min, webhook vers `https://<space>.hf.space/api/whatsapp`. **Chaque testeur doit d'abord envoyer « join xxx »** au numéro sandbox. Le jury en ligne ne le fera pas forcément, donc le web chat reste l'entrée principale, et WhatsApp est le moment fort de la démo en direct (sur votre téléphone, projeté).
-- **Meta Cloud API** directe : numéro de test limité à **5 destinataires vérifiés à la main**, token de 24 h, vérification d'entreprise trop longue → à éviter aujourd'hui.
-- **Identité** : votre numéro n'est pas celui d'un client du jeu de données. Il faut une table de démo `numéro de l'équipe → client réel du jeu` (ex. un client Premium avec une intervention en attente de pièce), **affichée comme telle**.
+**No, if the agent is already a deployed API: count ≈ 45–60 min.** But there are 3 constraints:
+- **Twilio Sandbox** (recommended): set up in 15 min, webhook to `https://<space>.hf.space/api/whatsapp`. **Each tester must first send "join xxx"** to the sandbox number. The online jury won't necessarily do it, so the web chat stays the main entry, and WhatsApp is the highlight of the live demo (on your phone, projected).
+- **Meta Cloud API** directly: test number limited to **5 recipients verified by hand**, 24 h token, business verification too long → to avoid today.
+- **Identity**: your number isn't one of the dataset's customers. You need a demo table `team number → real customer of the dataset` (e.g. a Premium customer with a visit waiting for a part), **shown as such**.
 
-→ À faire **à 14h30, uniquement si l'agent web fonctionne de bout en bout**. Même cerveau, 2 canaux : c'est précisément ce qui démontre « au-delà du chatbot ».
+→ To do **at 2:30 p.m., only if the web agent works end to end**. Same brain, 2 channels: that's precisely what demonstrates "beyond the chatbot".
 
 ---
 
-## Ce qu'il faut mettre en avant au hackathon
+## What to highlight at the hackathon
 
-1. **Argent et trésorerie, chiffrés en direct** (30 pts de valeur métier) : **1,06 M€** de trésorerie via le recouvrement (exactement ce que le tribunal demande pour le 1er semestre), 85 k€ de renouvellements, 64 k€ facturables tout de suite, et des devis envoyés en minutes (acceptation 42 % au lieu de 27–34 %).
-2. **Capacité, sans embauche ni licenciement** : heures libérées, calculées depuis les entretiens et les données. Par exemple, 20 rappels au planificateur par jour × 3 min, 40 vérifications de contrat × 1–2 min, 3 h/jour de relances mail, 1 h/jour de « pas reçu le devis » → ≈ **les 2 postes refusés**.
-3. **Entretiens contre données** (bonus explicite) : le DAF croit 50 j, c'est **72 j** ; « la moitié des appels » → **≥ 25 %** ; « les petites factures, je n'y arrive jamais » → 57 % relancées contre 61 % pour les grosses ; « nos devis partaient en 48 h » → **5–7 j depuis 2 ans**. À montrer dans l'app, à côté de chaque file.
-4. **Créativité** : un agent qui **agit** (crée la demande, calcule le prix, envoie), multicanal (voix, WhatsApp, mail), et un client qui obtient son devis chiffré pendant la conversation.
-5. **Paris et Lyon** traités tous les deux, visiblement (un client lyonnais dans la démo).
-6. **Schéma IA** (10 pts) : construction (agents Claude Code, skills, script d'audit, tests de vérification) et produit (données → moteur de règles → agent LLM + outils → humain qui valide → outbox).
+1. **Money and cash, in live figures** (30 points of business value): **€1.06M** of cash through collection (exactly what the court asks for the first half), €85k of renewals, €64k billable right away, and quotes sent in minutes (42% accepted instead of 27–34%).
+2. **Capacity, without hiring or layoffs**: hours freed, computed from the interviews and the data. For instance, 20 calls back to the scheduler a day × 3 min, 40 contract checks × 1–2 min, 3 h a day of e-mail reminders, 1 h a day of "quote not received" → ≈ **the 2 refused positions**.
+3. **Interviews against data** (explicit bonus): the CFO believes 50 d, it's **72 d**; "half of the calls" → **≥ 25%**; "the small invoices, I never get to them" → 57% chased against 61% for large ones; "our quotes went out in 48 h" → **5–7 d for 2 years**. To show in the app, next to each queue.
+4. **Creativity**: an agent that **acts** (creates the request, computes the price, sends), multichannel (voice, WhatsApp, e-mail), and a customer who gets their priced quote during the conversation.
+5. **Paris and Lyon** both handled, visibly (a Lyon customer in the demo).
+6. **AI diagram** (10 points): building (Claude Code agents, skills, audit script, verification tests) and product (data → rules engine → LLM agent + tools → a person who approves → outbox).
 
-**Scénario de démo (2 min)** : un client Premium lyonnais écrit sur WhatsApp « toujours personne ?? » → l'agent l'identifie, voit l'intervention en attente de pièce, répond avec le créneau et signale le délai de 4 h dépassé → le client demande « et pour changer la machine, ça coûte combien ? » → **devis chiffré reçu dans WhatsApp**, accepté d'un clic → on bascule sur le cockpit : le devis accepté y apparaît, sa facture en retard a sa relance prête, son contrat arrive à échéance → proposition de renouvellement en 1 clic → barre d'impact. Le cas réel sera choisi par script sur les données (client présent à la fois dans le planning, dans les factures en retard et dans les renouvellements à 90 j).
+**Demo scenario (2 min)**: a Lyon Premium customer writes on WhatsApp "toujours personne ??" (still nobody??) → the agent identifies them, sees the visit waiting for a part, answers with the time slot and flags the 4 h deadline missed → the customer asks "and to change the machine, how much is it?" → **priced quote received in WhatsApp**, accepted in one click → we switch to the cockpit: the accepted quote appears, their overdue invoice has its reminder ready, their contract is about to expire → renewal offer in 1 click → impact bar. The real case will be picked by script from the data (a customer present at the same time in the planning, the overdue invoices and the renewals within 90 d).
 
-## Planning (10h00 → 17h30)
+## Schedule (10:00 a.m. → 5:30 p.m.)
 
-| Heure | Personne A (backend / moteur) | Personne B (front / canaux) |
+| Time | Person A (backend / engine) | Person B (front / channels) |
 |---|---|---|
-| 10h–11h30 | Extraction du moteur depuis `audit_brevane.py` + tests qui retrouvent les chiffres de la KB | Squelette Vite + FastAPI **déployé sur Hugging Face Spaces** |
-| 11h30–13h30 | Outils de l'agent + boucle tool use Claude | Cockpit : `ActionCard`, files recouvrement et renouvellements |
-| 13h30–15h | Générateur de devis client (chiffrage + page « J'accepte ») et factures à émettre + outbox | Console agent (chat + micro), files factures et devis |
-| 15h–16h | WhatsApp Twilio (si tout le reste marche) | Barre d'impact, panneau « entretiens contre données », passe anti-slop |
-| 16h–16h45 | Choix du cas de démo, test mobile, navigation privée | Schéma Mermaid + README |
-| 16h45–17h30 | `check_submission.py`, enregistrement de la vidéo, dépôt BuilderBase | idem |
+| 10–11:30 a.m. | Extract the engine from `audit_brevane.py` + tests that find the KB's figures again | Vite + FastAPI skeleton **deployed on Hugging Face Spaces** |
+| 11:30 a.m.–1:30 p.m. | The agent's tools + Claude tool use loop | Cockpit: `ActionCard`, collection and renewals queues |
+| 1:30–3 p.m. | Customer quote generator (pricing + "I accept" page) and invoices to issue + outbox | Agent console (chat + mic), invoices and quotes queues |
+| 3–4 p.m. | Twilio WhatsApp (if everything else works) | Impact bar, "interviews against data" panel, anti-slop pass |
+| 4–4:45 p.m. | Pick the demo case, mobile test, private window | Mermaid diagram + README |
+| 4:45–5:30 p.m. | `check_submission.py`, record the video, BuilderBase submission | same |
 
-## Vérification
+## Verification
 
-- `uv run pytest` : le moteur retrouve les chiffres de la KB (966 / 800 k€, 65 / 85 k€, 306 / 64 k€) à ±1 %, et l'identité client est testée sur un doublon SIRET connu et un client lyonnais. Le chiffrage d'un devis de réparation est testé à la main contre la grille 2026 (client sans contrat, client Confort).
-- `curl` sur l'URL `.hf.space` : `/api/agent` avec « combien pour changer mon compresseur ? » → devis avec des lignes issues du catalogue ; « mon devis, vous l'avez envoyé ? » pour un client qui a un devis `a_envoyer` → bon statut et remontée dans la file ADV ; « je conteste, je suis sous contrat » → diagnostic sur la vraie facture et ticket comptable, sans avoir ; `/api/agent` avec « il arrive quand le technicien ? » pour un client du planning → réponse avec le vrai créneau ; `/api/actions?type=recouvrement` → cartes avec ID réels.
-- WhatsApp : message depuis le téléphone de l'équipe → réponse du même agent (capture vidéo).
-- Clic sur « Envoyer » → entrée dans l'outbox + mail ou WhatsApp reçu par le destinataire démo.
-- Navigation privée, sur desktop et mobile (390 px) : zéro erreur console, aucun bouton mort, aucun `snake_case` affiché.
-- `python3 scripts/check_submission.py --url <URL>` à 17h00.
+- `uv run pytest`: the engine finds the KB's figures again (966 / €800k, 65 / €85k, 306 / €64k) within ±1%, and customer identity is tested on a known SIRET duplicate and a Lyon customer. Pricing a repair quote is checked by hand against the 2026 rate card (customer without a contract, Confort customer).
+- `curl` on the `.hf.space` URL: `/api/agent` with "how much to change my compressor?" → a quote with lines from the catalogue; "did you send my quote?" for a customer who has an `a_envoyer` quote → the right status and moved up the sales admin queue; "I dispute this, I'm under contract" → a diagnosis on the real invoice and an accounting ticket, without a credit note; `/api/agent` with "when is the technician coming?" for a customer of the planning → an answer with the real time slot; `/api/actions?queue=collection` → cards with real ids.
+- WhatsApp: a message from the team's phone → an answer from the same agent (video capture).
+- Click on "Send" → a line in the outbox + an e-mail or WhatsApp received by the demo recipient.
+- Private window, on desktop and mobile (390 px): no console error, no dead button, no `snake_case` displayed.
+- `python3 scripts/check_submission.py --url <URL>` at 5:00 p.m.
