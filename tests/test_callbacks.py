@@ -87,3 +87,15 @@ async def test_recap_failure_keeps_transcript(data, monkeypatch):
 
 async def test_finalize_unknown_call_returns_none():
     assert await callbacks.finaliser("CA-inconnu", 10) is None
+
+
+async def test_recap_leaves_room_for_thinking_models(data, monkeypatch):
+    seen = {}
+
+    async def fake(system, contexte, max_tokens=2000):
+        seen["max_tokens"] = max_tokens
+        return "Reason: breakdown\nSummary: no cooling, call back."
+    monkeypatch.setattr(callbacks.llm, "rediger", fake)
+    _call_with_transcript()
+    await callbacks.finaliser("CA9", 10)
+    assert seen["max_tokens"] >= 2000

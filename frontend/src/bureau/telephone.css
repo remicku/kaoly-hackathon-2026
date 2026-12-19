@@ -1,0 +1,196 @@
+/* Téléphone flottant : la ligne de débordement */
+.tel-zone {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 16px;
+}
+.tel-lanceur {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 50%;
+  background: #1f9d55;
+  color: #fff;
+  box-shadow: 0 6px 20px rgb(27 39 48 / 0.3);
+  cursor: pointer;
+}
+.tel-lanceur-live {
+  animation: tel-pouls 1.6s ease-out infinite;
+}
+.tel-lanceur:focus-visible,
+.tel-rond:focus-visible {
+  outline: 3px solid #7fb6c7;
+  outline-offset: 3px;
+}
+.tel-croix {
+  font-size: 2rem;
+  line-height: 1;
+}
+.tel {
+  width: 300px;
+  padding: 10px;
+  border-radius: 46px;
+  background: #11181d;
+  box-shadow: 0 0 0 2px #3a4650, 0 24px 60px rgb(27 39 48 / 0.45);
+  animation: tel-entree 0.18s ease-out;
+}
+.tel-ecran {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 560px;
+  padding: 14px 22px 30px;
+  border-radius: 37px;
+  background: linear-gradient(180deg, #23404d 0%, #142530 55%, #0c161d 100%);
+  color: #f3f7f9;
+  overflow: hidden;
+}
+.tel-barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.tel-encoche {
+  width: 92px;
+  height: 26px;
+  border-radius: 14px;
+  background: #000;
+}
+.tel-reseau {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+.tel-reseau i {
+  width: 3px;
+  border-radius: 1px;
+  background: #f3f7f9;
+}
+.tel-reseau i:nth-child(1) { height: 4px; }
+.tel-reseau i:nth-child(2) { height: 6px; }
+.tel-reseau i:nth-child(3) { height: 8px; }
+.tel-reseau i:nth-child(4) { height: 11px; }
+.tel-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 56px;
+  text-align: center;
+}
+.tel-avatar {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: #0f6e8c;
+  font-family: inherit;
+  font-size: 2.4rem;
+  font-weight: 800;
+}
+.tel-contact-live .tel-avatar {
+  animation: tel-pouls-bleu 1.8s ease-out infinite;
+}
+.tel-nom {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.tel-sous {
+  margin: 4px 0 0;
+  color: #b7c7d0;
+  font-variant-numeric: tabular-nums;
+}
+.tel-numero {
+  margin-top: 6px;
+  color: #b7c7d0;
+  font-family: inherit;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.tel-info {
+  margin-top: auto;
+  font-size: 0.9rem;
+  color: #c9d6dd;
+  text-align: center;
+}
+.tel-info p {
+  margin: 0 0 20px;
+}
+.tel-erreur {
+  color: #ffb4a6;
+}
+.tel-commandes {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 6px;
+}
+.tel-rond {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 22px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+}
+.tel-appeler {
+  background: #1f9d55;
+}
+.tel-raccrocher {
+  background: #d93a2b;
+}
+.tel-raccrocher svg {
+  transform: rotate(135deg);
+}
+.tel-legende {
+  position: absolute;
+  top: calc(100% + 6px);
+  font-size: 0.8rem;
+  color: #c9d6dd;
+  white-space: nowrap;
+}
+.tel-home {
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  width: 110px;
+  height: 4px;
+  margin-left: -55px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.7);
+}
+@keyframes tel-entree {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+}
+@keyframes tel-pouls {
+  0% { box-shadow: 0 0 0 0 rgb(31 157 85 / 0.55); }
+  100% { box-shadow: 0 0 0 18px rgb(31 157 85 / 0); }
+}
+@keyframes tel-pouls-bleu {
+  0% { box-shadow: 0 0 0 0 rgb(15 110 140 / 0.7); }
+  100% { box-shadow: 0 0 0 22px rgb(15 110 140 / 0); }
+}
+@media (max-width: 480px) {
+  .tel-zone { right: 12px; bottom: 12px; }
+  .tel { width: min(300px, calc(100vw - 24px)); }
+  .tel-ecran { height: min(560px, calc(100vh - 120px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tel, .tel-lanceur-live, .tel-contact-live .tel-avatar { animation: none; }
+}

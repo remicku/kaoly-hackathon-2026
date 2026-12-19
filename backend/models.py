@@ -70,6 +70,7 @@ class OutboxMessage(BaseModel):
     envoye_le: datetime
     livre: bool
     erreur: str | None = None
+    auto: bool = False  # envoyé sans humain (relance de paiement automatique)
 
 
 class AgentRequest(BaseModel):

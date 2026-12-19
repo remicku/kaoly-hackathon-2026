@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, get, post } from '../api'
-import { formatDateCourte, formatEur } from '../format'
+import { dateHeure, formatDateCourte, formatEur, phrase } from '../format'
+import { Avatar } from '../ui'
 import { label } from '../labels'
 import type { Action, ActionRules, FileAction, OutboxMessage } from '../types'
 
@@ -97,129 +98,158 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
   const client = action.client
 
   return (
-    <article className="co-detail" aria-labelledby="co-detail-titre">
-      <header className="co-detail-tete">
-        <p className="co-detail-client">
-          <strong>{client.nom}</strong>
-          {client.enseigne && client.enseigne !== client.nom && <span className="muted"> · {client.enseigne}</span>}
-          <span className="tag">{client.site}</span>
-        </p>
-        <h2 id="co-detail-titre">{action.titre}</h2>
+    <article className="fil" aria-labelledby="fil-titre">
+      <header className="fil-tete">
+        <div className="fil-titres">
+          <h1 id="fil-titre">{action.titre}</h1>
+          <p className="fil-sous">
+            <span>{client.nom}</span>
+            {client.enseigne && client.enseigne !== client.nom && <span>{client.enseigne}</span>}
+            <span className="tag">{client.site}</span>
+            {validation && <span className="tag tag-validation">Validation requise</span>}
+          </p>
+        </div>
+        <div className="fil-actions">
+          {!envoi && (
+            <button type="button" className="btn" onClick={ignorer} disabled={busy !== null}>
+              {busy === 'ignore' ? 'Ignorer…' : 'Ignorer'}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onNext}>
+            Suivante
+          </button>
+        </div>
       </header>
 
-      <dl className="co-chiffres">
-        <div>
-          <dt>{MONTANT[action.file]}</dt>
-          <dd className="co-montant data">{formatEur(action.montant_eur)}</dd>
-        </div>
-        {action.echeance && (
-          <div>
-            <dt>{ECHEANCE[action.file]}</dt>
-            <dd className="data">
-              {formatDateCourte(action.echeance)}
-              {rules?.jours_retard ? <span className="co-retard"> · {rules.jours_retard} jours de retard</span> : null}
-            </dd>
-          </div>
+      <div className="fil-corps">
+        <section className="message">
+          <dl className="chiffres">
+            <div>
+              <dt>{MONTANT[action.file]}</dt>
+              <dd className="chiffre-fort">{formatEur(action.montant_eur)}</dd>
+            </div>
+            {action.echeance && (
+              <div>
+                <dt>{ECHEANCE[action.file]}</dt>
+                <dd>{formatDateCourte(action.echeance)}</dd>
+              </div>
+            )}
+            {rules?.jours_retard ? (
+              <div>
+                <dt>Retard</dt>
+                <dd className="chiffre-alerte">{rules.jours_retard} jours</dd>
+              </div>
+            ) : null}
+            {rules?.palier && (
+              <div>
+                <dt>Palier de relance</dt>
+                <dd>{label(rules.palier)}</dd>
+              </div>
+            )}
+          </dl>
+          <p className="message-texte">{phrase(action.raison)}</p>
+          {Object.keys(action.sources).length > 0 && (
+            <table className="sources">
+              <caption>Pièces du dossier</caption>
+              <tbody>
+                {Object.entries(action.sources).map(([k, v]) => (
+                  <tr key={k}>
+                    <th scope="row">{SOURCE[k] ?? label(k)}</th>
+                    <td>{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        {envoi && (
+          <section className="message message-sortant" role="status">
+            <header className="message-tete">
+              <Avatar nom="Brévane" />
+              <div className="message-qui">
+                <strong>{envoi.livre ? 'Message envoyé' : 'Message non envoyé'}</strong>
+                <span>
+                  {envoi.livre ? `Envoyé à ${envoi.destinataire_demo} par ${label(envoi.canal)}` : envoi.erreur}
+                </span>
+              </div>
+              <time className="message-date">{dateHeure(envoi.envoye_le)}</time>
+            </header>
+            <p className="message-texte">{envoi.corps}</p>
+            <div className="message-pied">
+              {envoi.livre ? (
+                <button type="button" className="btn btn-primaire" onClick={onNext}>
+                  Action suivante
+                </button>
+              ) : (
+                <button type="button" className="btn" onClick={() => setEnvoi(null)}>
+                  Revenir au message
+                </button>
+              )}
+            </div>
+          </section>
         )}
-        {rules?.palier && (
-          <div>
-            <dt>Palier de relance</dt>
-            <dd>
-              <span className={`tag ${rules.palier === 'mise_en_demeure' ? 'tag-alerte' : 'tag-attente'}`}>
-                {label(rules.palier)}
-              </span>
-            </dd>
-          </div>
-        )}
-      </dl>
+      </div>
 
-      <p className="co-raison">{action.raison}</p>
-
-      <ul className="co-sources" aria-label="Sources dans les données">
-        {Object.entries(action.sources).map(([k, v]) => (
-          <li key={k}>
-            <span className="muted">{SOURCE[k] ?? label(k)}</span> <span className="data">{v}</span>
-          </li>
-        ))}
-      </ul>
-
-      {envoi ? (
-        <div className={`co-resultat ${envoi.livre ? 'co-resultat-ok' : 'co-resultat-ko'}`} role="status">
-          {envoi.livre ? (
-            <>
-              <p>
-                <strong>Envoyé.</strong> Mode démo : envoyé à <span className="data">{envoi.destinataire_demo}</span>.
-              </p>
-              <p className="muted">Destinataire réel ({envoi.destinataire_prevu}) non contacté.</p>
-              <button type="button" className="btn btn-primary" onClick={onNext}>
-                Action suivante
+      {!envoi && (
+        <div className="redaction">
+          <div className="redaction-tete">
+            <span>
+              À <strong>{rules?.destinataire_prevu ?? 'destinataire inconnu'}</strong>
+            </span>
+            {message && (
+              <button type="button" className="lien" onClick={preparer} disabled={busy !== null}>
+                {busy === 'draft' ? 'Rédaction…' : 'Rédiger à nouveau'}
               </button>
-            </>
+            )}
+          </div>
+          {!message && busy !== 'draft' ? (
+            <div className="redaction-vide">
+              <p>L'assistant rédige le message avec les seuls chiffres du dossier. Vous pouvez tout modifier.</p>
+              <button type="button" className="btn btn-primaire" onClick={preparer} disabled={busy !== null}>
+                Préparer le message
+              </button>
+            </div>
           ) : (
             <>
-              <p>
-                <strong>Non envoyé :</strong> {envoi.erreur}.
-              </p>
-              <p className="muted">Le message est gardé dans l'historique ; l'action reste à faire.</p>
-              <button type="button" className="btn" onClick={() => setEnvoi(null)}>
-                Revenir au message
-              </button>
+              <textarea
+                className="redaction-texte"
+                aria-label="Message au client"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                disabled={busy === 'draft'}
+                placeholder={busy === 'draft' ? 'Rédaction…' : undefined}
+                rows={9}
+              />
+              {validation && (
+                <div className="redaction-validation">
+                  <label htmlFor="valide-par">
+                    Validation requise ({validation}). Validé par
+                  </label>
+                  <input
+                    id="valide-par"
+                    className="champ"
+                    value={validePar}
+                    onChange={(e) => setValidePar(e.target.value)}
+                    placeholder="Votre nom"
+                    autoComplete="name"
+                  />
+                </div>
+              )}
+              <div className="redaction-pied">
+                <button type="button" className="btn btn-primaire" onClick={envoyer} disabled={!peutEnvoyer}>
+                  {busy === 'send' ? 'Envoi…' : 'Envoyer'}
+                </button>
+                <span className="redaction-note">Les envois partent vers l'adresse de test.</span>
+              </div>
             </>
           )}
-        </div>
-      ) : (
-        <div className="co-redaction">
-          <div className="co-redaction-tete">
-            <label htmlFor="co-message">Message au client</label>
-            <button type="button" className="btn" onClick={preparer} disabled={busy !== null}>
-              {busy === 'draft' ? 'Rédaction en cours…' : message ? 'Préparer à nouveau' : 'Préparer le message'}
-            </button>
-          </div>
-          <textarea
-            id="co-message"
-            className="co-message"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Cliquez sur « Préparer le message » : l'IA rédige avec les seuls chiffres du moteur. Vous pouvez tout modifier avant l'envoi."
-            rows={10}
-          />
-
-          {validation && (
-            <div className="co-validation">
-              <p>
-                <strong>Validation humaine obligatoire</strong> ({validation}). Ce message ne part qu'avec votre nom.
-              </p>
-              <label htmlFor="co-valide-par">Validé par</label>
-              <input
-                id="co-valide-par"
-                className="co-input"
-                value={validePar}
-                onChange={(e) => setValidePar(e.target.value)}
-                placeholder="Votre nom"
-                autoComplete="name"
-              />
-            </div>
+          {erreur && (
+            <p className="erreur" role="alert">
+              {erreur}
+            </p>
           )}
-
-          <div className="co-boutons">
-            <button type="button" className="btn btn-primary" onClick={envoyer} disabled={!peutEnvoyer}>
-              {busy === 'send' ? 'Envoi…' : 'Valider et envoyer'}
-            </button>
-            <button type="button" className="btn" onClick={ignorer} disabled={busy !== null}>
-              {busy === 'ignore' ? '…' : 'Ignorer'}
-            </button>
-            <span className="muted co-dest">
-              Destinataire réel : {rules?.destinataire_prevu ?? 'adresse inconnue'} · en démo, envoi à l'adresse de
-              démonstration
-            </span>
-          </div>
         </div>
-      )}
-
-      {erreur && (
-        <p className="co-erreur" role="alert">
-          {erreur}
-        </p>
       )}
     </article>
   )

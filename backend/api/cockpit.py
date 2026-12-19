@@ -6,9 +6,12 @@
 - Le brouillon ne contient que des montants de l'action : le garde-fou de l'agent le vérifie.
 - Mise en demeure et devis au-dessus du seuil : jamais sans le nom de la personne qui valide (409 sinon).
 - Une action n'est « envoyée » que si l'envoi a réellement abouti (outbox.livre).
+- Relances de paiement, mise en demeure comprise : envoyées seules (backend/api/relances.py), absentes de la
+  file « à faire » tant que RELANCE_AUTO est actif. Le nom du validateur n'est exigé que pour un envoi manuel.
 """
 import json
 import logging
+import os
 import threading
 
 import anthropic
@@ -86,6 +89,15 @@ def validation_requise(a: Action) -> str | None:
     return None
 
 
+def relance_auto_active() -> bool:
+    return os.environ.get("RELANCE_AUTO", "1").strip().lower() not in ("0", "non", "false", "off")
+
+
+def part_seule(a: Action) -> bool:
+    """Relance de paiement envoyée sans humain, à tous les paliers (mise en demeure comprise)."""
+    return relance_auto_active() and a.file == "recouvrement"
+
+
 # ------------------------------------------------------------------ lecture
 
 @router.get("/api/actions", response_model=list[Action])
@@ -96,17 +108,20 @@ def list_actions(file: str, limit: int = 50, statut: str = "a_faire") -> list[Ac
     acts = _queue(file)
     if statut != "tout":
         acts = [a for a in acts if a.statut == statut]
+    if statut == "a_faire":
+        acts = [a for a in acts if not part_seule(a)]
     return acts[:max(1, min(limit, 500))]
 
 
 @router.get("/api/queues")
 def queues() -> list[dict]:
-    """Compteur et somme de chaque file (actions à faire), pour les onglets."""
+    """Compteur et somme de chaque file (actions à faire par un humain), et relances parties seules en attente."""
     out = []
     for f in FILES:
-        acts = [a for a in _queue(f) if a.statut == "a_faire"]
+        tous = [a for a in _queue(f) if a.statut == "a_faire"]
+        acts = [a for a in tous if not part_seule(a)]
         out.append({"file": f, "nb": len(acts), "montant_eur": round(sum(a.montant_eur for a in acts), 2),
-                    "validation": sum(1 for a in acts if validation_requise(a))})
+                    "validation": sum(1 for a in acts if validation_requise(a)), "auto": len(tous) - len(acts)})
     return out
 
 

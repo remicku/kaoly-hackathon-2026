@@ -8,6 +8,7 @@ from backend.engine import followups
 
 @pytest.fixture(autouse=True)
 def fresh_state(monkeypatch):
+    monkeypatch.setenv("RELANCE_AUTO", "0")  # ici : le parcours manuel (relances automatiques : test_relances.py)
     monkeypatch.setattr(cockpit, "_STATE", {})
     monkeypatch.setattr(outbox, "OUTBOX", [])
 

@@ -1,74 +1,96 @@
-import { useCallback, useEffect, useState } from "react";
-import { get, post } from "../api";
-import CockpitPage from "../cockpit/CockpitPage";
-import type { Rappel } from "../types";
-import DemoBanner from "./DemoBanner";
-import Mails from "./Mails";
-import Rappels from "./Rappels";
-import "./bureau.css";
+import { useCallback, useEffect, useState } from 'react'
+import { get, post } from '../api'
+import FileView from '../cockpit/CockpitPage'
+import Envoyes from '../cockpit/Outbox'
+import { FILE_LABELS } from '../labels'
+import type { FileAction, OutboxMessage, QueueSummary, Rappel } from '../types'
+import Mails, { type MailClient } from './Mails'
+import Rappels from './Rappels'
+import Sidebar from './Sidebar'
+import Telephone from './Telephone'
 
-type Onglet = "rappels" | "mails" | "cockpit";
-const ONGLETS: { id: Onglet; titre: string }[] = [
-  { id: "rappels", titre: "Rappels" },
-  { id: "mails", titre: "Mails" },
-  { id: "cockpit", titre: "Cockpit" },
-];
+const FILES = Object.keys(FILE_LABELS) as FileAction[]
 
-export default function BureauPage() {
-  const [onglet, setOnglet] = useState<Onglet>("rappels");
-  const [rappels, setRappels] = useState<Rappel[] | null>(null);
-  const [erreur, setErreur] = useState(false);
+/** Chemin canonique de la boîte affichée : les anciennes adresses (/, /bureau, /client) mènent aux rappels. */
+function boite(path: string): string {
+  if (path === '/mails' || path === '/envoyes') return path
+  const f = path.match(/^\/travail\/(\w+)$/)?.[1]
+  if (f && FILES.includes(f as FileAction)) return path
+  return '/rappels'
+}
 
-  const charger = useCallback(() => {
-    get<Rappel[]>("/api/rappels")
-      .then((r) => {
-        setRappels(r);
-        setErreur(false);
-      })
-      .catch(() => setErreur(true));
-  }, []);
+export default function BureauPage({ serveurKo }: { serveurKo: boolean }) {
+  const [rappels, setRappels] = useState<Rappel[] | null>(null)
+  const [rappelsKo, setRappelsKo] = useState(false)
+  const [mails, setMails] = useState<MailClient[] | null>(null)
+  const [mailsKo, setMailsKo] = useState(false)
+  const [queues, setQueues] = useState<QueueSummary[] | null>(null)
+  const [outbox, setOutbox] = useState<OutboxMessage[] | null>(null)
+
+  const chargerRappels = useCallback(() => {
+    get<Rappel[]>('/api/rappels').then(
+      (r) => {
+        setRappels(r)
+        setRappelsKo(false)
+      },
+      () => setRappelsKo(true),
+    )
+  }, [])
+  const chargerQueues = useCallback(() => {
+    get<QueueSummary[]>('/api/queues').then(setQueues, () => {})
+  }, [])
+  const chargerOutbox = useCallback(() => {
+    get<OutboxMessage[]>('/api/outbox').then(setOutbox, () => {})
+  }, [])
 
   useEffect(() => {
-    charger();
-    const t = window.setInterval(charger, 5000);
-    return () => window.clearInterval(t);
-  }, [charger]);
+    chargerRappels()
+    chargerQueues()
+    chargerOutbox()
+    get<MailClient[]>('/api/demo/emails').then(setMails, () => setMailsKo(true))
+    const t = window.setInterval(chargerRappels, 5000)
+    const u = window.setInterval(chargerOutbox, 30000) // les relances automatiques partent en arrière-plan
+    return () => {
+      window.clearInterval(t)
+      window.clearInterval(u)
+    }
+  }, [chargerRappels, chargerQueues, chargerOutbox])
 
   const traiter = (id: string) => {
-    post<Rappel>(`/api/rappels/${encodeURIComponent(id)}/traite`).then(charger, () => setErreur(true));
-  };
+    post<Rappel>(`/api/rappels/${encodeURIComponent(id)}/traite`).then(chargerRappels, () => setRappelsKo(true))
+  }
 
-  const aRappeler = rappels?.filter((r) => r.statut !== "traite").length ?? 0;
+  const path = boite(window.location.pathname)
+  const file = path.startsWith('/travail/') ? (path.slice('/travail/'.length) as FileAction) : null
+  const aRappeler = rappels?.filter((r) => r.statut !== 'traite').length ?? 0
 
   return (
-    <div className="ag-page">
-      <DemoBanner />
-      <header className="ag-entete">
-        <h1>Bureau</h1>
-        <p className="ag-muted">
-          Les appels pris par l'IA quand la ligne est pleine, les mails clients avec leur réponse préparée, et le
-          travail du matin. Données Brévane de Paris et de Lyon.
-        </p>
-      </header>
-
-      <nav className="ag-onglets" aria-label="Files de travail">
-        {ONGLETS.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            className={`ag-onglet${onglet === o.id ? " ag-onglet-actif" : ""}`}
-            aria-pressed={onglet === o.id}
-            onClick={() => setOnglet(o.id)}
-          >
-            {o.titre}
-            {o.id === "rappels" && aRappeler > 0 ? ` (${aRappeler})` : ""}
-          </button>
-        ))}
-      </nav>
-
-      {onglet === "rappels" && <Rappels rappels={rappels} erreur={erreur} onTraite={traiter} />}
-      {onglet === "mails" && <Mails />}
-      {onglet === "cockpit" && <CockpitPage />}
+    <div className="coque">
+      <Sidebar
+        path={path}
+        aRappeler={aRappeler}
+        nbMails={mails?.length ?? 0}
+        queues={queues}
+        nbEnvoyes={outbox?.length ?? 0}
+        serveurKo={serveurKo}
+      />
+      <main className="espace">
+        {path === '/rappels' && <Rappels rappels={rappels} erreur={rappelsKo} onTraite={traiter} />}
+        {path === '/mails' && <Mails mails={mails} erreur={mailsKo} onEnvoye={chargerOutbox} />}
+        {path === '/envoyes' && <Envoyes messages={outbox} />}
+        {file && (
+          <FileView
+            key={file}
+            file={file}
+            resume={queues?.find((q) => q.file === file) ?? null}
+            onChange={() => {
+              chargerQueues()
+              chargerOutbox()
+            }}
+          />
+        )}
+      </main>
+      <Telephone />
     </div>
-  );
+  )
 }

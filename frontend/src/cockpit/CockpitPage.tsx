@@ -1,163 +1,123 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { get } from '../api'
 import { formatDateCourte, formatEur } from '../format'
 import { FILE_LABELS } from '../labels'
-import type { Action, FileAction, OutboxMessage, QueueSummary } from '../types'
+import type { Action, FileAction, QueueSummary } from '../types'
+import { LigneBoite, Squelette, Vide, Vue } from '../ui'
 import ActionCard from './ActionCard'
-import Outbox from './Outbox'
-import QueueTabs from './QueueTabs'
-import './cockpit.css'
+import RelancesAuto from './RelancesAuto'
 
 const PAGE = 30
 
-export default function CockpitPage() {
-  const [queues, setQueues] = useState<QueueSummary[] | null>(null)
-  const [file, setFile] = useState<FileAction>('factures')
+type Props = { file: FileAction; resume: QueueSummary | null; onChange: () => void }
+
+/** Une file du travail du matin, présentée comme une boîte de réception. */
+export default function FileView({ file, resume, onChange }: Props) {
   const [limit, setLimit] = useState(PAGE)
   const [actions, setActions] = useState<Action[] | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [outbox, setOutbox] = useState<OutboxMessage[]>([])
+  const [sel, setSel] = useState<string | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
-  const detailRef = useRef<HTMLDivElement>(null)
 
-  const loadQueues = useCallback(() => {
-    get<QueueSummary[]>('/api/queues')
-      .then(setQueues)
-      .catch((e: Error) => setErreur(e.message))
-  }, [])
-
-  const loadActions = useCallback(
-    (keepSelection: boolean) => {
-      get<Action[]>(`/api/actions?file=${file}&limit=${limit}`)
-        .then((acts) => {
-          setActions(acts)
-          setSelected((cur) => (keepSelection && cur && acts.some((a) => a.id === cur) ? cur : (acts[0]?.id ?? null)))
-        })
-        .catch((e: Error) => setErreur(e.message))
-    },
-    [file, limit],
-  )
-
-  const loadOutbox = useCallback(() => {
-    get<OutboxMessage[]>('/api/outbox')
-      .then(setOutbox)
-      .catch(() => {})
-  }, [])
+  const charger = useCallback(() => {
+    get<Action[]>(`/api/actions?file=${file}&limit=${limit}`).then(
+      (a) => {
+        setActions(a)
+        setErreur(null)
+      },
+      (e: Error) => setErreur(e.message),
+    )
+  }, [file, limit])
 
   useEffect(() => {
-    loadQueues()
-    loadOutbox()
-  }, [loadQueues, loadOutbox])
+    charger()
+  }, [charger])
 
-  useEffect(() => {
-    loadActions(true)
-  }, [loadActions])
-
-  const choisirFile = (f: FileAction) => {
-    setFile(f)
-    setLimit(PAGE)
-    setActions(null)
-    setSelected(null)
-  }
-
-  const ouvrir = (id: string) => {
-    setSelected(id)
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-    }
-  }
+  const courant = actions?.find((a) => a.id === sel) ?? actions?.[0] ?? null
+  const total = resume?.nb ?? 0
 
   const suivante = () => {
-    const i = actions?.findIndex((a) => a.id === selected) ?? -1
+    const i = actions && courant ? actions.findIndex((a) => a.id === courant.id) : -1
     const next = actions && i >= 0 ? (actions[i + 1] ?? actions[i - 1]) : undefined
-    setSelected(next?.id ?? null)
-    loadActions(true) // garde « next » s'il est encore dans la file, sinon la première action
+    setSel(next?.id ?? null)
+    charger()
   }
 
-  const current = actions?.find((a) => a.id === selected) ?? null
-  const total = queues?.find((q) => q.file === file)?.nb ?? 0
-
   return (
-    <div className="co-page">
-      <header className="co-entete">
-        <h1>Le travail du matin</h1>
-        <p className="muted">
-          Chaque ligne vient du moteur de règles, appliqué aux données de Paris (Sellsy, Sage) et de Lyon (EBP). L'IA ne
-          fait que rédiger le message, avec les seuls chiffres du moteur. Rien ne part sans votre validation.
-        </p>
-      </header>
-
-      {erreur && (
-        <p className="co-erreur" role="alert">
-          {erreur}
-        </p>
-      )}
-
-      {queues ? (
-        <QueueTabs queues={queues} active={file} onSelect={choisirFile} />
-      ) : (
-        <p className="muted">Calcul des files…</p>
-      )}
-
-      <div className="co-grille">
-        <section className="co-liste" aria-label={FILE_LABELS[file]}>
-          {actions === null ? (
-            <p className="muted co-pad">Chargement…</p>
+    <Vue
+      ouvert={sel !== null}
+      onRetour={() => setSel(null)}
+      liste={
+        <>
+          <header className="liste-tete">
+            <h1>{FILE_LABELS[file]}</h1>
+            {resume && (
+              <p className="liste-sous">
+                {resume.nb.toLocaleString('fr-FR')} {resume.nb > 1 ? 'actions' : 'action'} pour{' '}
+                {formatEur(resume.montant_eur, true)}
+                {resume.validation > 0 && (
+                  <span className="tag tag-validation">{resume.validation.toLocaleString('fr-FR')} à valider</span>
+                )}
+              </p>
+            )}
+            {file === 'recouvrement' && <RelancesAuto />}
+          </header>
+          {erreur && !actions ? (
+            <Vide titre="La file n'a pas pu être chargée">{erreur}</Vide>
+          ) : !actions ? (
+            <Squelette />
           ) : actions.length === 0 ? (
-            <p className="muted co-pad">Rien à faire dans cette file.</p>
+            <Vide titre="Rien à faire dans cette file">
+              {file === 'recouvrement' ? 'Toutes les relances partent seules, mise en demeure comprise.' : null}
+            </Vide>
           ) : (
-            <>
-              <ol className="co-lignes">
-                {actions.map((a) => (
-                  <li key={a.id}>
-                    <button
-                      type="button"
-                      className={`co-ligne${a.id === selected ? ' co-ligne-active' : ''}`}
-                      aria-current={a.id === selected ? 'true' : undefined}
-                      onClick={() => ouvrir(a.id)}
-                    >
-                      <span className="co-ligne-client">{a.client.nom}</span>
-                      <span className="co-ligne-montant data">{formatEur(a.montant_eur, true)}</span>
-                      <span className="co-ligne-titre">
-                        <span className="co-ligne-site">{a.client.site}</span> · {a.titre}
-                      </span>
-                      {a.echeance && <span className="co-ligne-date data">{formatDateCourte(a.echeance)}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ol>
+            <div className="liste">
+              {actions.map((a) => (
+                <LigneBoite
+                  key={a.id}
+                  active={a.id === courant?.id}
+                  onClick={() => setSel(a.id)}
+                  l={{
+                    id: a.id,
+                    nom: a.client.nom,
+                    quand: formatEur(a.montant_eur, true),
+                    objet: a.titre,
+                    fort: a.statut === 'a_faire',
+                    etiquettes: (
+                      <>
+                        <span className="tag">{a.client.site}</span>
+                        {a.echeance && <span className="tag">{formatDateCourte(a.echeance)}</span>}
+                        {a.statut === 'envoye' && <span className="tag tag-traite">Envoyé</span>}
+                      </>
+                    ),
+                  }}
+                />
+              ))}
               {actions.length < total && (
-                <button type="button" className="btn co-plus" onClick={() => setLimit((l) => l + PAGE)}>
+                <button type="button" className="liste-plus" onClick={() => setLimit((l) => l + PAGE)}>
                   Afficher {Math.min(PAGE, total - actions.length)} de plus ({actions.length} sur{' '}
                   {total.toLocaleString('fr-FR')})
                 </button>
               )}
-            </>
+            </div>
           )}
-        </section>
-
-        <div ref={detailRef} className="co-detail-zone">
-          {current ? (
-            <ActionCard
-              key={current.id}
-              action={current}
-              onSent={(m) => {
-                loadOutbox()
-                if (m.livre) loadQueues()
-              }}
-              onIgnored={() => {
-                loadQueues()
-                suivante()
-              }}
-              onNext={suivante}
-            />
-          ) : (
-            actions && actions.length > 0 && <p className="muted co-pad">Choisissez une action dans la liste.</p>
-          )}
-        </div>
-      </div>
-
-      <Outbox messages={outbox} />
-    </div>
+        </>
+      }
+      detail={
+        courant ? (
+          <ActionCard
+            key={courant.id}
+            action={courant}
+            onSent={onChange}
+            onIgnored={() => {
+              onChange()
+              suivante()
+            }}
+            onNext={suivante}
+          />
+        ) : (
+          <Vide titre="Aucune action sélectionnée" />
+        )
+      }
+    />
   )
 }
