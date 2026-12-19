@@ -30,7 +30,7 @@ async def test_agent_without_credentials_escalates_instead_of_crashing(monkeypat
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(tool_runner=no_credentials)))
     monkeypatch.setattr(llm, "client", fake)
     r = await repondre(AgentRequest(session_id="nocreds", message="il arrive quand ?"))
-    assert r.escalade is True and r.ticket and "conseiller" in r.reponse
+    assert r.escalade is True and r.ticket and "advisor" in r.reponse
 
 
 def test_guard_blocks_invented_amount_written_with_euros_or_eur():
@@ -90,3 +90,12 @@ async def test_unusable_turn_escalates_with_a_real_ticket(monkeypatch, data, sto
     r = await repondre(AgentRequest(session_id=f"unusable-{stop_reason}", message="il arrive quand ?"))
     assert r.escalade is True and r.reponse == ESCALADE_MSG
     assert r.ticket in TICKETS and TICKETS[r.ticket]["service"] == "sav"
+
+
+def test_english_amounts_are_checked():
+    from backend.agent.agent import montants_non_sources
+    sources = ['{"total_ttc": 1234.56, "total_ht": 1028.8}']
+    assert montants_non_sources("The total is €1,234.56 including VAT.", sources) == []
+    assert montants_non_sources("That's 1,028.80 € before tax.", sources) == []
+    assert montants_non_sources("It will cost €999.", sources) == ["€999"]
+    assert montants_non_sources("Roughly 2,500 euros.", sources) == ["2,500 euros"]

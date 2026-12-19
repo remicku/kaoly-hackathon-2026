@@ -59,7 +59,7 @@ def test_unsigned_voice_webhook_is_refused(tw):
 def test_incoming_greets_and_listens(tw):
     client, _, _ = tw
     r = _incoming(client)
-    assert r.status_code == 200 and "Gather" in r.text and "fr-FR" in r.text
+    assert r.status_code == 200 and "Gather" in r.text and "en-US" in r.text
     assert voice.GREETING in r.text and "/api/voice/silence?n=1" in r.text
     card = callbacks.RAPPELS[SID]
     assert card.statut == "en_cours" and card.client.id == "CLI-10756"
@@ -91,7 +91,7 @@ def test_second_silence_hangs_up(tw):
     client, _, _ = tw
     _incoming(client)
     r = _post(client, "/api/voice/silence?n=1", {"CallSid": SID})
-    assert "Je vous écoute." in r.text and "Gather" in r.text and "n=2" in r.text
+    assert "I'm listening." in r.text and "Gather" in r.text and "n=2" in r.text
     r = _post(client, "/api/voice/silence?n=2", {"CallSid": SID})
     assert voice.GOODBYE in r.text and "Hangup" in r.text
 

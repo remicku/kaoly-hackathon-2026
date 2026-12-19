@@ -92,7 +92,7 @@ async def test_all_providers_down_escalates(providers, data):
     _, script = providers
     script += [(503, {}), (429, {})]
     r = await repondre(AgentRequest(session_id="compat-4", message="il arrive quand ?"))
-    assert r.escalade is True and r.ticket and "conseiller" in r.reponse
+    assert r.escalade is True and r.ticket and "advisor" in r.reponse
 
 
 async def test_bad_tool_arguments_are_reported_to_the_model(providers, data):

@@ -43,7 +43,7 @@ def test_routes_list_and_mark_done(data):
     assert missing.status_code == 404 and missing.json()["detail"] == "rappel inconnu"
 
 
-FALLBACK = "Récap indisponible : voir la transcription."
+FALLBACK = "Summary unavailable: see the transcript."
 
 
 def _call_with_transcript():

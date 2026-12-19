@@ -25,12 +25,12 @@ router = APIRouter()
 
 REPLY_WAIT_S = 10.0  # Twilio abandonne un webhook au bout de 15 s : on rend la main avant.
 MAX_CALL_S = 360  # au-delà de 6 minutes, l'IA conclut : le conseiller reprend au rappel.
-GREETING = ("Brévane, bonjour. Tous nos conseillers sont occupés : je prends votre demande, "
-            "et un conseiller vous rappelle. Que puis-je faire pour vous ?")
-GOODBYE = "Merci, un conseiller vous rappelle. Au revoir."
-HOLDING = "Un instant, je regarde votre dossier."
-ERROR_MSG = "Je transmets votre demande à un conseiller, qui vous rappelle. Au revoir."
-VOICE = os.environ.get("TWILIO_TTS_VOICE") or "Google.fr-FR-Neural2-A"  # voix française de Twilio
+GREETING = ("Hello, this is Brévane. All our advisors are busy right now: I'll take your request, "
+            "and an advisor will call you back. How can I help you?")
+GOODBYE = "Thank you, an advisor will call you back. Goodbye."
+HOLDING = "One moment, I'm checking your account."
+ERROR_MSG = "I'm passing your request on to an advisor, who will call you back. Goodbye."
+VOICE = os.environ.get("TWILIO_TTS_VOICE") or "Google.en-US-Neural2-F"  # voix française de Twilio
 _END_STATUSES = {"completed", "busy", "no-answer", "failed", "canceled"}
 
 # CallSid -> (phrase du client, tâche de l'agent) : la réponse en cours de rédaction.
@@ -58,11 +58,11 @@ def _refused() -> Response:
 
 
 def _say(resp: VoiceResponse | Gather, texte: str) -> None:
-    resp.say(texte, language="fr-FR", voice=VOICE)
+    resp.say(texte, language="en-US", voice=VOICE)
 
 
 def _listen(resp: VoiceResponse, silence_n: int = 1) -> VoiceResponse:
-    resp.append(Gather(input="speech", language="fr-FR", speech_timeout="auto", action="/api/voice/turn",
+    resp.append(Gather(input="speech", language="en-US", speech_timeout="auto", action="/api/voice/turn",
                        method="POST"))
     resp.redirect(f"/api/voice/silence?n={silence_n}", method="POST")
     return resp
@@ -170,7 +170,7 @@ async def silence(request: Request) -> Response:
         n = 2
     if n >= 2:
         return _hangup(resp, GOODBYE)
-    _say(resp, "Je vous écoute.")
+    _say(resp, "I'm listening.")
     return _xml(_listen(resp, silence_n=n + 1))
 
 

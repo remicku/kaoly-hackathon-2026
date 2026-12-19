@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 FILLER_AFTER_S = 2.5  # au-delà, Vapi lit une phrase d'attente pendant que l'agent cherche
-FILLER = "Un instant, je regarde votre dossier. "
+FILLER = "One moment, I'm checking your account. "
 _BACKGROUND: set[asyncio.Task] = set()
 
 
@@ -73,7 +73,7 @@ async def chat_completions(request: Request) -> StreamingResponse:
     async def stream():
         cid = f"chatcmpl-{sid}-{len(card.transcription)}"
         if not speech:
-            yield _chunk(cid, model, "Je vous écoute.")
+            yield _chunk(cid, model, "I'm listening.")
             yield _chunk(cid, model, None, "stop")
             yield "data: [DONE]\n\n"
             return

@@ -17,29 +17,32 @@ from backend.models import AgentReply, AgentRequest, Quote
 
 log = logging.getLogger(__name__)
 
-_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+_JOURS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8").replace(
-    "{today}", f"{_JOURS[config.TODAY.weekday()]} {config.TODAY.strftime('%d/%m/%Y')}")
+    "{today}", f"{_JOURS[config.TODAY.weekday()]}, {config.TODAY.strftime('%B %-d, %Y')}")
 SESSIONS: dict[str, list] = {}
 _LOCKS: dict[str, asyncio.Lock] = {}
 
-ESCALADE_MSG = "Je transmets votre demande à un conseiller, qui revient vers vous rapidement."
-GARDE_FOU_MSG = ("Je préfère faire vérifier ce point par un conseiller avant de vous donner un chiffre. "
-                 "Je lui transmets votre demande, il revient vers vous rapidement.")
-INDISPONIBLE_MSG = ("Notre assistant est momentanément indisponible. Je transmets votre demande à un conseiller, "
-                    "qui revient vers vous rapidement.")
+ESCALADE_MSG = "I'm passing your request on to an advisor, who will get back to you shortly."
+GARDE_FOU_MSG = ("I'd rather have an advisor check this before giving you a figure. "
+                 "I'm passing your request on, and they will get back to you shortly.")
+INDISPONIBLE_MSG = ("Our assistant is briefly unavailable. I'm passing your request on to an advisor, "
+                    "who will get back to you shortly.")
 
-_AMOUNT_IN_REPLY = re.compile(r"(\d[\d \u00a0\u202f.,]*?)\s?(?:€|(?i:euros?|eur)\b)")
+_AMOUNT_IN_REPLY = re.compile(
+    r"€\s?(\d[\d,.]*\d|\d)|(\d[\d \u00a0\u202f.,]*?)\s?(?:€|(?i:euros?|eur)\b)")
 _NUM_IN_SOURCE = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
 
 
 def _parse_amount(raw: str) -> float | None:
-    """'1 176,38' / '1176.38' / '1.176,38' / '250' -> float."""
+    """'1 176,38' / '1176.38' / '1.176,38' / '1,176.38' / '2,500' / '250' -> float."""
     s = re.sub(r"[ \u00a0\u202f€]", "", raw).strip(".,")
     if not s:
         return None
-    if "," in s and "." in s:
-        s = s.replace(".", "").replace(",", ".")
+    if "," in s and "." in s:  # le dernier séparateur est la décimale
+        s = s.replace(",", "") if s.rfind(".") > s.rfind(",") else s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(,\d{3})+", s):  # 2,500 : séparateur de milliers anglais
+        s = s.replace(",", "")
     elif "," in s:
         s = s.replace(",", ".")
     elif re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
@@ -61,7 +64,7 @@ def montants_non_sources(reponse: str, sorties_outils: list[str]) -> list[str]:
     bad = []
     for m in _AMOUNT_IN_REPLY.finditer(reponse):
         raw = m.group(0).strip()
-        v = _parse_amount(m.group(1))
+        v = _parse_amount(m.group(1) or m.group(2))
         if v is not None and v not in sources:
             bad.append(raw)
     return bad
@@ -71,21 +74,21 @@ def _user_text(req: AgentRequest, first_turn: bool) -> str:
     parts = []
     if first_turn:
         if req.canal == "telephone":
-            parts.append("[Canal : téléphone — appel pris en débordement, tous les conseillers sont occupés. "
-                         "Réponses de deux phrases au plus, lisibles à voix haute. Ne promettez aucun rappel à "
-                         "heure fixe ; au-delà d'une information simple, dites qu'un conseiller rappelle.]")
+            parts.append("[Channel: phone — overflow call, all advisors are busy. "
+                         "Answer in two sentences at most, easy to read aloud. Never promise a call-back at a set "
+                         "time; beyond simple information, say an advisor will call back.]")
         else:
-            canal = {"web": "chat web (ou appel vocal)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
-            parts.append(f"[Canal : {canal}]")
+            canal = {"web": "web chat (or voice call)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
+            parts.append(f"[Channel: {canal}]")
         ref = get_client(get_data(), req.client_id) if req.client_id else None
         if ref:
-            parts.append(f"[Appelant déjà identifié : client_id={ref.id}, {ref.nom} ({ref.site})"
-                         + (f", téléphone {ref.telephone}" if ref.telephone else "") + "]")
+            parts.append(f"[Caller already identified: client_id={ref.id}, {ref.nom} ({ref.site})"
+                         + (f", phone {ref.telephone}" if ref.telephone else "") + "]")
         elif req.telephone:
-            parts.append(f"[Numéro de l'appelant : {req.telephone}]")
+            parts.append(f"[Caller's number: {req.telephone}]")
         if req.canal == "email":
-            parts.append("[Rédigez une réponse par e-mail : formule d'appel, corps court, signature "
-                         "« Le service client Brévane ».]")
+            parts.append("[Write an e-mail reply: greeting, short body, signed "
+                         "\"Brévane Customer Service\".]")
     parts.append(req.message)
     return "\n".join(parts)
 
