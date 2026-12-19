@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Facture ${numero} · Brévane</title>
+<title>Invoice ${numero} · Brévane</title>
 <style>
   :root { --ink: #1b2326; --muted: #5d6a6e; --line: #e3ded4; --paper: #f5f2ec; --card: #ffffff;
           --accent: #0e5a5c; --accent-ink: #ffffff; --ok: #1f6f43; --ok-bg: #e7f3ec; --warn-bg: #fff4dc; --warn: #7a5300; }
@@ -52,10 +52,10 @@
 <body>
 <main class="sheet">
   <header>
-    <div class="brand">Brévane<small>Agence ${agence}</small></div>
-    <p class="kicker">Facture · ${nature}</p>
-    <h1>N° ${numero}</h1>
-    <p class="meta">Émise le ${emise_le} · à régler avant le ${echeance}</p>
+    <div class="brand">Brévane<small>${agence} branch</small></div>
+    <p class="kicker">Invoice · ${nature}</p>
+    <h1>No. ${numero}</h1>
+    <p class="meta">Issued on ${emise_le} · payment due by ${echeance}</p>
   </header>
 
   <section class="card client">
@@ -64,7 +64,7 @@
   </section>
 
   <section class="card">
-    <p class="meta">Intervention du ${date_intervention} (réf. ${reference})${formule}</p>
+    <p class="meta">Visit of ${date_intervention} (ref. ${reference})${formule}</p>
     <ul class="lines">
 ${lignes}
     </ul>
@@ -72,13 +72,13 @@ ${lignes}
 
   <section class="card">
     <dl class="totals">
-      <dt>Total HT</dt><dd class="amount">${total_ht}</dd>
-      <dt>TVA 20 %</dt><dd class="amount">${tva}</dd>
-      <dt class="ttc">Total TTC</dt><dd class="amount ttc">${total_ttc}</dd>
+      <dt>Total excl. VAT</dt><dd class="amount">${total_ht}</dd>
+      <dt>VAT 20%</dt><dd class="amount">${tva}</dd>
+      <dt class="ttc">Total incl. VAT</dt><dd class="amount ttc">${total_ttc}</dd>
     </dl>
   </section>
 
-  <footer>Montants en euros, TVA 20 %. Paiement à 30 jours. En cas de retard : pénalités de retard et indemnité forfaitaire pour frais de recouvrement prévues par le Code de commerce.</footer>
+  <footer>Amounts in euros, VAT 20%. Payment within 30 days. Late payment incurs the late-payment penalties and the fixed recovery fee set by the French Commercial Code.</footer>
 </main>
 </body>
 </html>

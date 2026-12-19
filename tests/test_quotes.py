@@ -102,8 +102,8 @@ def test_quote_page_and_accept(data, client):
     q = save_quote(price_quote(data, "CLI-10008", "reparation", KB, "EQ-100040", ["COMP-POL-100"], 1.0))
     page = client.get(f"/devis/{q.id}")
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
-    assert "1 411,66" in page.text.replace("\u202f", " ").replace("\u00a0", " ")
-    assert "J'accepte le devis" in page.text and "valable 30 jours" in page.text
+    assert "€1,411.66" in page.text
+    assert "I accept the quote" in page.text and "valid for 30 days" in page.text
     assert "fetch('/api/quotes/'" in page.text and "a_valider" not in page.text
 
     r = client.post(f"/api/quotes/{q.id}/accept")

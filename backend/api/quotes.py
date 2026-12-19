@@ -13,16 +13,16 @@ from backend.models import Quote, QuoteLine
 router = APIRouter()
 
 _TEMPLATE = Template((Path(__file__).parent.parent / "templates" / "devis.html").read_text(encoding="utf-8"))
-_TYPE_LABEL = {"reparation": "de réparation", "contrat": "de contrat de maintenance", "remplacement": "de remplacement"}
+_TYPE_LABEL = {"reparation": "Repair", "contrat": "Maintenance contract", "remplacement": "Replacement"}
 _NNBSP = "\u202f"
 
 
 def _eur(x: float) -> str:
-    return f"{x:,.2f}".replace(",", _NNBSP).replace(".", ",") + "\u00a0€"
+    return f"€{x:,.2f}"
 
 
 def _qty(x: float) -> str:
-    return str(int(x)) if float(x).is_integer() else f"{x:g}".replace(".", ",")
+    return str(int(x)) if float(x).is_integer() else f"{x:g}"
 
 
 def _sentence(s: str) -> str:
@@ -32,40 +32,40 @@ def _sentence(s: str) -> str:
 def _line(line: QuoteLine) -> str:
     included = line.total_ht == 0
     ref = line.source.split(":", 1)[1] if line.source.startswith("catalogue:") else ""
-    sub = "Inclus" if included else f"{_qty(line.quantite)} × {_eur(line.prix_unitaire_ht)} HT"
+    sub = "Included" if included else f"{_qty(line.quantite)} × {_eur(line.prix_unitaire_ht)} excl. VAT"
     if ref:
-        sub += f" · réf. {ref}"
+        sub += f" · ref. {ref}"
     return (f'      <li class="line{" included" if included else ""}">'
             f'<div class="l-main"><span class="l-label">{escape(line.libelle)}</span>'
-            f'<span class="l-total">{"Inclus" if included else escape(_eur(line.total_ht))}</span></div>'
+            f'<span class="l-total">{"Included" if included else escape(_eur(line.total_ht))}</span></div>'
             f'<div class="l-sub">{escape(sub)}</div></li>')
 
 
 _NEXT_STEP = {
-    "reparation": "planifier l'intervention et commander les pièces si besoin",
-    "contrat": "mettre en place votre contrat et planifier la première visite",
-    "remplacement": "confirmer le prix lors de la visite gratuite et planifier le remplacement",
+    "reparation": "schedule the visit and order the parts if needed",
+    "contrat": "set up your contract and schedule the first visit",
+    "remplacement": "confirm the price during the free visit and schedule the replacement",
 }
 
 
 def _decision(q: Quote) -> str:
-    done = ('<div class="card done" id="done" tabindex="-1"{hidden}><strong>Devis accepté, merci !</strong>'
-            f"<p>Votre accord est enregistré. Nous vous recontactons pour {_NEXT_STEP[q.type]}.</p></div>")
+    done = ('<div class="card done" id="done" tabindex="-1"{hidden}><strong>Quote accepted, thank you!</strong>'
+            f"<p>Your approval is recorded. We will contact you to {_NEXT_STEP[q.type]}.</p></div>")
     if q.statut == "accepte":
         return "    " + done.format(hidden="")
-    return ('    <div class="card" id="ask"><p>Ce devis vous convient ? Un clic suffit pour nous donner votre accord.</p>'
-            '<button type="button" class="accept" id="accept">J\'accepte le devis</button>'
-            '<p class="error" id="err" role="alert" hidden>L\'enregistrement n\'a pas abouti. '
-            "Réessayez dans un instant.</p></div>\n    " + done.format(hidden=" hidden"))
+    return ('    <div class="card" id="ask"><p>Happy with this quote? One click is enough to give us your approval.</p>'
+            '<button type="button" class="accept" id="accept">I accept the quote</button>'
+            '<p class="error" id="err" role="alert" hidden>Saving failed. '
+            "Please try again in a moment.</p></div>\n    " + done.format(hidden=" hidden"))
 
 
 def render_quote(q: Quote) -> str:
     emis = q.cree_le.date()
     c = q.client
     detail = " · ".join(x for x in (c.enseigne if c.enseigne and c.enseigne != c.nom else None,
-                                     f"client {c.id}", f"site de {c.site}") if x)
+                                     f"customer {c.id}", f"{c.site} site") if x)
     if q.estimation:
-        estimation_block = (f'<section class="card estimate"><strong>Estimation</strong>'
+        estimation_block = (f'<section class="card estimate"><strong>Estimate</strong>'
                             f"<p>{escape(_sentence(q.note))}</p></section>")
         note_block = ""
     else:
@@ -73,8 +73,8 @@ def render_quote(q: Quote) -> str:
         note_block = f'<section class="card note"><p>{escape(_sentence(q.note))}</p></section>' if q.note else ""
     return _TEMPLATE.substitute(
         numero=escape(q.id), quote_id=escape(q.id), agence=escape(c.site), type_label=escape(_TYPE_LABEL[q.type]),
-        emis_le=escape(f"{emis:%d/%m/%Y}"),
-        valable_jusquau=escape(f"{emis + D.timedelta(days=VALIDITE_JOURS):%d/%m/%Y}"),
+        emis_le=escape(f"{emis:%b %-d, %Y}"),
+        valable_jusquau=escape(f"{emis + D.timedelta(days=VALIDITE_JOURS):%b %-d, %Y}"),
         client_nom=escape(c.nom), client_detail=escape(detail),
         estimation_block=estimation_block, note_block=note_block,
         lignes="\n".join(_line(line) for line in q.lignes),
@@ -84,11 +84,11 @@ def render_quote(q: Quote) -> str:
 
 
 _NOT_FOUND = """<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Devis introuvable · Brévane</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote not found · Brévane</title></head>
 <body style="font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;margin:0;padding:32px 16px;background:#f5f2ec;color:#1b2326">
-<main style="max-width:560px;margin:0 auto"><h1 style="font-size:24px">Devis introuvable</h1>
-<p>Ce lien de devis n'existe pas ou n'est plus valable. Répondez au message qui vous l'a transmis et nous vous le renverrons.</p>
+<main style="max-width:560px;margin:0 auto"><h1 style="font-size:24px">Quote not found</h1>
+<p>This quote link does not exist or is no longer valid. Reply to the message that sent it and we will send it again.</p>
 </main></body></html>"""
 
 

@@ -22,7 +22,7 @@ def test_included_lines_are_zero_and_named(data):
     confort = next(a for a in acts if a.raison.startswith("Confort plan"))
     f = build_invoice(data, confort.sources["intervention"], KB)
     inclus = [l for l in f.lignes if l.total_ht == 0]
-    assert inclus and all("contrat Confort" in l.libelle for l in inclus)
+    assert inclus and all("Confort contract" in l.libelle for l in inclus)
 
 
 def test_vat_and_due_date(data):
@@ -41,5 +41,5 @@ def test_invoice_page(client):
     a = billing_actions(get_data(), config.TODAY)[0]
     ref = a.sources["intervention"]
     r = client.get(f"/facture/{ref}")
-    assert r.status_code == 200 and "Facture" in r.text and a.client.nom.split()[0] in r.text
+    assert r.status_code == 200 and "Invoice" in r.text and a.client.nom.split()[0] in r.text
     assert client.get("/facture/NOPE").status_code == 404

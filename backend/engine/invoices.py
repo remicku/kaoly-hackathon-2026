@@ -32,8 +32,8 @@ class Facture(BaseModel):
     echeance: D.date
 
 
-_NATURE = {"depannage": "Dépannage", "revisite": "Visite de retour", "controle_etancheite": "Contrôle d'étanchéité",
-           "absent": "Déplacement (client absent)"}
+_NATURE = {"depannage": "Breakdown call", "revisite": "Return visit", "controle_etancheite": "Leak check",
+           "absent": "Call-out (customer absent)"}
 
 
 def _ligne(libelle: str, qte: float, pu: float, source: str, inclus: bool = False) -> QuoteLine:
@@ -84,25 +84,25 @@ def build_invoice(d: BrevaneData, ref: str, today: D.date) -> Facture | None:
     if client is None:
         return None
     rate, travel, ctrl, absent = billing._GRILLE[site]
-    inclus = f"inclus dans votre contrat {formule}" if formule else ""
+    inclus = f"included in your {formule} contract" if formule else ""
     src = f"grille 2026 {site}"
     lignes: list[QuoteLine] = []
 
     if kind == "controle_etancheite":
-        lignes.append(_ligne("Forfait contrôle d'étanchéité" + (f" ({inclus})" if formule else ""), 1, ctrl, src,
+        lignes.append(_ligne("Leak check flat fee" + (f" ({inclus})" if formule else ""), 1, ctrl, src,
                              inclus=bool(formule)))
     elif kind == "absent":
-        lignes.append(_ligne("Déplacement, client absent" + (f" ({inclus})" if formule else ""), 1, absent, src,
+        lignes.append(_ligne("Call-out, customer absent" + (f" ({inclus})" if formule else ""), 1, absent, src,
                              inclus=bool(formule)))
     else:
         if kind == "depannage":
             travel_inclus = formule is not None
-            lignes.append(_ligne("Déplacement" + (f" ({inclus})" if travel_inclus else ""), 1, travel, src,
+            lignes.append(_ligne("Call-out" + (f" ({inclus})" if travel_inclus else ""), 1, travel, src,
                                  inclus=travel_inclus))
         mo = labor(mins, rate)
         heures = round(mo / rate, 2) if rate else 0
         mo_inclus = formule in ("Confort", "Premium") or (formule == "Essentiel" and kind == "revisite")
-        lignes.append(_ligne(f"Main d'œuvre : {mins} min sur site, facturée par demi-heure entamée, 1 h minimum"
+        lignes.append(_ligne(f"Labour: {mins} min on site, billed per half hour started, 1 h minimum"
                              + (f" ({inclus})" if mo_inclus else ""), heures, rate, src, inclus=mo_inclus))
         pieces_inclus = formule == "Premium"
         for p in d.pu_by_int.get(ref, []):
@@ -110,7 +110,7 @@ def build_invoice(d: BrevaneData, ref: str, today: D.date) -> Facture | None:
             if not cat:
                 continue
             q = float(p["quantite"] or 1)
-            lignes.append(_ligne(f"{cat['libelle']} (réf. {cat['ref']})" + (f" ({inclus})" if pieces_inclus else ""),
+            lignes.append(_ligne(f"{cat['libelle']} (ref. {cat['ref']})" + (f" ({inclus})" if pieces_inclus else ""),
                                  q, float(cat["prix_vente_ht"]), f"catalogue:{cat['ref']}", inclus=pieces_inclus))
 
     total = round(sum(l.total_ht for l in lignes), 2)
