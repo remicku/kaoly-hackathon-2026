@@ -53,6 +53,16 @@ def _last_user_text(messages: list[dict]) -> str:
     return ""
 
 
+def _note_speech(card, speech: str) -> None:
+    """Ajoute la phrase du client à la transcription. Quand le client reprend la parole avant la réponse,
+    Vapi renvoie le même tour rallongé (« Bonjour. » puis « Bonjour. Mon frigo… ») : on remplace la ligne."""
+    last = card.transcription[-1] if card.transcription else None
+    if last is not None and last.auteur == "client" and speech.startswith(last.texte):
+        last.texte = speech
+    else:
+        callbacks.ajouter(card.call_sid, "client", speech)
+
+
 def _chunk(cid: str, model: str, text: str | None, finish: str | None = None) -> str:
     delta = {"role": "assistant", "content": text} if text is not None else {}
     body = {"id": cid, "object": "chat.completion.chunk", "created": int(time.time()), "model": model,
@@ -77,21 +87,27 @@ async def chat_completions(request: Request) -> StreamingResponse:
             yield _chunk(cid, model, None, "stop")
             yield "data: [DONE]\n\n"
             return
-        callbacks.ajouter(sid, "client", speech)
+        _note_speech(card, speech)
         req = AgentRequest(session_id=f"vapi:{sid}", message=speech, canal="telephone",
                            client_id=card.client.id if card.client else None, telephone=card.numero)
         task = asyncio.create_task(repondre(req))
-        done, _ = await asyncio.wait({task}, timeout=FILLER_AFTER_S)
-        if task not in done:
-            yield _chunk(cid, model, FILLER)
         try:
-            reply = await task
-            _record(sid, reply)
-            text = reply.reponse
-        except Exception:
-            log.exception("vapi: agent error")
-            callbacks.ajouter(sid, "ia", ERROR_MSG)
-            text = ERROR_MSG
+            done, _ = await asyncio.wait({task}, timeout=FILLER_AFTER_S)
+            if task not in done:
+                yield _chunk(cid, model, FILLER)
+            try:
+                reply = await task
+                _record(sid, reply)
+                text = reply.reponse
+            except Exception:
+                log.exception("vapi: agent error")
+                callbacks.ajouter(sid, "ia", ERROR_MSG)
+                text = ERROR_MSG
+        finally:
+            # Vapi abandonne la requête quand le client reprend la parole : la réponse à la phrase
+            # incomplète ne doit ni finir dans l'historique de l'agent ni retarder le tour suivant.
+            if not task.done():
+                task.cancel()
         yield _chunk(cid, model, text)
         yield _chunk(cid, model, None, "stop")
         yield "data: [DONE]\n\n"

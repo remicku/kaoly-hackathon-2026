@@ -94,3 +94,58 @@ def test_secret_is_enforced_when_set(vp, monkeypatch):
     assert _turn(client, "Bonjour", headers={"Authorization": "Bearer s3cret-de-test"}).status_code == 200
     r = client.post("/api/vapi/events", json={"message": {"type": "end-of-call-report", "call": CALL}})
     assert r.status_code == 401
+
+
+def test_lengthened_phrase_replaces_the_client_line(vp):
+    # Vapi renvoie le même tour rallongé quand le client reprend la parole avant la réponse.
+    client, _, _ = vp
+    _turn(client, "Hi. I want to, uh. Repair. My fridge.")
+    card = callbacks.RAPPELS["vapi-call-1"]
+    card.transcription = card.transcription[:1]  # la réponse au morceau de phrase a été abandonnée
+    card.transcription[0].texte = "Hi. I want to, uh."
+    _turn(client, "Hi. I want to, uh. Repair. My fridge.")
+    assert [(x.auteur, x.texte) for x in card.transcription] == [
+        ("client", "Hi. I want to, uh. Repair. My fridge."), ("ia", "Le technicien passe mercredi.")]
+
+
+def test_next_turn_after_an_answer_is_a_new_line(vp):
+    client, _, _ = vp
+    _turn(client, "Yes.")
+    _turn(client, "Yes. Boulangerie Picard.")
+    card = callbacks.RAPPELS["vapi-call-1"]
+    assert [x.auteur for x in card.transcription] == ["client", "ia", "client", "ia"]
+
+
+def test_abandoned_request_cancels_the_agent_turn(monkeypatch, data):
+    # Vapi coupe la requête : l'agent ne doit pas finir (et garder en mémoire) sa réponse au morceau de phrase.
+    monkeypatch.delenv("VAPI_SECRET", raising=False)
+    monkeypatch.setattr(callbacks, "RAPPELS", {})
+    monkeypatch.setattr(vapi, "FILLER_AFTER_S", 0.01)
+    state = {"cancelled": False}
+
+    async def slow_repondre(req):
+        try:
+            await asyncio.sleep(5)
+        except asyncio.CancelledError:
+            state["cancelled"] = True
+            raise
+
+    monkeypatch.setattr(vapi, "repondre", slow_repondre)
+    body = {"model": "brevane", "call": CALL, "messages": [{"role": "user", "content": "Hi. I want to"}]}
+
+    class FakeRequest:
+        headers: dict = {}
+
+        async def json(self):
+            return body
+
+    async def run():
+        resp = await vapi.chat_completions(FakeRequest())
+        it = resp.body_iterator
+        first = await it.__anext__()
+        await it.aclose()
+        await asyncio.sleep(0.05)
+        return first, state["cancelled"]  # lu avant la fin de la boucle, qui annule de toute façon ce qui reste
+
+    first, cancelled = asyncio.run(run())
+    assert vapi.FILLER in first and cancelled
