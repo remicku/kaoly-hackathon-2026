@@ -1,0 +1,99 @@
+// Traduction TypeScript de backend/models.py (contrat commun). Dates ISO en chaînes.
+// On n'y touche qu'en AJOUTANT des champs, et on prévient l'autre personne.
+
+export type Site = 'Paris' | 'Lyon'
+export type Formule = 'Essentiel' | 'Confort' | 'Premium'
+export type FileAction = 'factures' | 'recouvrement' | 'renouvellements' | 'devis' | 'relances'
+export type StatutAction = 'a_faire' | 'envoye' | 'ignore'
+export type StatutQuote = 'a_valider' | 'envoye' | 'accepte'
+export type TypeQuote = 'reparation' | 'contrat' | 'remplacement'
+export type Canal = 'email' | 'whatsapp'
+export type CanalAgent = 'web' | 'whatsapp' | 'email'
+
+export interface ClientRef {
+  id: string
+  site: Site
+  nom: string
+  enseigne: string | null
+  telephone: string | null
+  email: string | null
+  siret: string | null
+  autres_comptes: string[]
+}
+
+export interface Coverage {
+  equipement_id: string | null
+  contrat_id: string | null
+  formule: Formule | null
+  delai_garanti_h: number | null
+  inclus: string[]
+}
+
+export interface QuoteLine {
+  libelle: string
+  quantite: number
+  prix_unitaire_ht: number
+  total_ht: number
+  source: string
+}
+
+export interface Quote {
+  id: string
+  client: ClientRef
+  type: TypeQuote
+  lignes: QuoteLine[]
+  total_ht: number
+  tva: number
+  total_ttc: number
+  estimation: boolean
+  note: string
+  statut: StatutQuote
+  cree_le: string
+}
+
+export interface Action {
+  id: string
+  file: FileAction
+  client: ClientRef
+  titre: string
+  montant_eur: number
+  echeance: string | null
+  sources: Record<string, string>
+  raison: string
+  statut: StatutAction
+  message: string | null
+}
+
+export interface OutboxMessage {
+  id: string
+  canal: Canal
+  destinataire_prevu: string
+  destinataire_demo: string
+  objet: string
+  corps: string
+  action_id: string | null
+  envoye_le: string
+  livre: boolean
+  erreur: string | null
+}
+
+export interface AgentRequest {
+  session_id: string
+  message: string
+  client_id?: string | null
+  canal?: CanalAgent
+}
+
+export interface AgentReply {
+  session_id: string
+  reponse: string
+  outils_appeles: string[]
+  escalade: boolean
+  ticket: string | null
+  devis: Quote | null
+}
+
+export interface Health {
+  ok: boolean
+  today: string
+}
