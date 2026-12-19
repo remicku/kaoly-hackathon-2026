@@ -68,3 +68,17 @@ async def test_brevo_needs_a_sender(monkeypatch):
     monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
     m = await send("email", "x@y.fr", "o", "c")
     assert m.livre is False and "EMAIL_FROM" in m.erreur
+
+
+async def test_daily_email_cap_refuses_without_calling_the_api(monkeypatch):
+    from backend import outbox
+
+    sent = []
+    monkeypatch.setattr(outbox, "OUTBOX", [])
+    monkeypatch.setenv("EMAIL_MAX_JOUR", "1")
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    monkeypatch.setattr(outbox, "_send_email", lambda to, subject, body: sent.append(to))
+    assert (await outbox.send("email", "a@x.fr", "1", "corps")).livre
+    m = await outbox.send("email", "b@x.fr", "2", "corps")
+    assert not m.livre and "EMAIL_MAX_JOUR" in m.erreur and len(sent) == 1
+

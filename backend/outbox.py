@@ -6,6 +6,8 @@ EMAIL_FROM : expéditeur (« Nom <adresse> » ou adresse) ; obligatoire pour Bre
 facultatif pour Resend (défaut : onboarding@resend.dev, qui n'écrit qu'à l'adresse du compte Resend).
 WhatsApp via Twilio.
 Un canal non configuré ou un envoi en échec donne livre=False avec l'erreur : jamais de faux succès.
+EMAIL_MAX_JOUR (défaut 50) plafonne les e-mails réellement partis par jour, sous le quota gratuit de Resend
+(100 par jour) : au-delà, l'envoi est refusé ici, sans appel à l'API.
 La config est lue au moment de l'appel (les tests la remplacent à la volée).
 """
 import asyncio
@@ -29,6 +31,21 @@ _SEQ = itertools.count(1)
 
 class CanalNonConfigure(Exception):
     pass
+
+
+def _max_jour() -> int:
+    return max(0, int(os.environ.get("EMAIL_MAX_JOUR") or 50))
+
+
+def emails_restants() -> int:
+    """E-mails qui peuvent encore partir aujourd'hui (date réelle du serveur, pas la date de démo)."""
+    jour = datetime.now().date()
+    partis = sum(1 for m in OUTBOX if m.canal == "email" and m.livre and m.envoye_le.date() == jour)
+    return max(0, _max_jour() - partis)
+
+
+def plafond_atteint() -> str:
+    return f"daily e-mail cap reached ({_max_jour()} a day, EMAIL_MAX_JOUR): sending resumes tomorrow"
 
 
 def _api_error(provider: str, r: httpx.Response) -> RuntimeError:
@@ -111,6 +128,8 @@ async def send(canal: Literal["email", "whatsapp"], destinataire_prevu: str, obj
     livre, erreur = False, None
     if not demo:
         erreur = f"demo recipient not configured ({'DEMO_EMAIL' if canal == 'email' else 'DEMO_WHATSAPP'})"
+    elif canal == "email" and emails_restants() == 0:
+        erreur = plafond_atteint()
     else:
         entete = f"[Brévane demo mode] Message meant for {destinataire_prevu}, redirected to the demo address.\n\n"
         try:

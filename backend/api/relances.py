@@ -12,8 +12,11 @@ généré : rien à relire, aucun montant inventé possible) :
 
 Un message dont la date d'envoi n'est pas encore arrivée est « planifié » : il partira dans un lot à cette date.
 Envoi par lots (RELANCE_AUTO_LOT messages toutes les RELANCE_AUTO_INTERVALLE_MIN minutes), à tour de rôle entre
-les files, chacune dans l'ordre du moteur. Un envoi en échec arrête le lot : l'action reste à faire et le lot
-suivant réessaie. L'erreur est exposée. RELANCE_AUTO=0 coupe tout : les messages reviennent dans le cockpit.
+les files, chacune dans l'ordre du moteur, et seulement pendant que quelqu'un a l'app ouverte dans un navigateur
+(une requête /api venue de la page elle-même dans les 15 dernières minutes) : personne sur l'app, aucun envoi.
+Les robots, les webhooks et le health check ne comptent pas. Le plafond EMAIL_MAX_JOUR de l'outbox borne le reste.
+Un envoi en échec arrête le lot : l'action reste à faire et le lot suivant réessaie. L'erreur est exposée.
+RELANCE_AUTO=0 coupe tout : les messages reviennent dans le cockpit.
 """
 import asyncio
 import logging
@@ -33,7 +36,28 @@ router = APIRouter()
 
 SIGNATURE = "Kind regards,\nSales administration, Brévane"
 
-_ETAT: dict = {"dernier_lot": None, "prochain_lot": None, "derniere_erreur": None}
+_ETAT: dict = {"dernier_lot": None, "derniere_erreur": None}
+_ACTIVITE: dict = {"derniere": None}
+EN_USAGE = timedelta(minutes=15)  # l'app compte comme ouverte pendant 15 min après la dernière requête de la page
+
+
+def signaler_activite() -> None:
+    """Appelé à chaque requête /api faite par la page de l'app (voir backend/app.py)."""
+    _ACTIVITE["derniere"] = datetime.now()
+
+
+def app_ouverte(maintenant: datetime | None = None) -> bool:
+    d = _ACTIVITE["derniere"]
+    return d is not None and (maintenant or datetime.now()) - d <= EN_USAGE
+
+
+def prochain_lot(maintenant: datetime | None = None) -> datetime | None:
+    """Heure du prochain lot : aucune si les envois sont coupés ou si personne n'a l'app ouverte."""
+    maintenant = maintenant or datetime.now()
+    if not cockpit.relance_auto_active() or not app_ouverte(maintenant):
+        return None
+    d = _ETAT["dernier_lot"]
+    return maintenant if d is None else max(maintenant, d + _intervalle())
 
 
 def _lot() -> int:
@@ -176,9 +200,13 @@ def _message_recouvrement(a: Action) -> tuple[str, str]:
 
 
 async def lancer_lot(n: int | None = None) -> list:
-    """Envoie jusqu'à n messages prêts. S'arrête au premier échec (canal coupé, refus du serveur)."""
+    """Envoie jusqu'à n messages prêts, sans dépasser le plafond du jour. S'arrête au premier échec (canal coupé,
+    refus du serveur)."""
     envoyes = []
-    for a in en_attente()[: n or _lot()]:
+    restants = outbox.emails_restants()
+    if restants == 0:
+        _ETAT["derniere_erreur"] = outbox.plafond_atteint()
+    for a in en_attente()[: min(n or _lot(), restants)]:
         objet, corps = message(a)
         m = await outbox.send("email", a.client.email or "adresse client inconnue", objet, corps,
                               action_id=a.id, auto=True)
@@ -193,19 +221,20 @@ async def lancer_lot(n: int | None = None) -> list:
     return envoyes
 
 
-async def boucle(premier_lot_s: float = 60) -> None:
-    """Tâche de fond lancée au démarrage de l'app : un lot, puis une pause, indéfiniment.
-    Le premier lot attend une minute : un redémarrage en série ne déclenche pas une rafale d'envois."""
-    _ETAT["prochain_lot"] = datetime.now() + timedelta(seconds=premier_lot_s)
+async def boucle(premier_lot_s: float = 60, tic_s: float = 60) -> None:
+    """Tâche de fond lancée au démarrage de l'app : chaque minute, un lot part si quelqu'un a l'app ouverte et que
+    l'intervalle depuis le lot précédent est écoulé. Personne sur l'app : rien ne part, aucun appel à l'API mail.
+    Le premier passage attend une minute : un redémarrage en série ne déclenche pas une rafale d'envois."""
     await asyncio.sleep(premier_lot_s)
     while True:
-        if cockpit.relance_auto_active():
+        prochain = prochain_lot()
+        if prochain is not None and prochain <= datetime.now():
             try:
                 await lancer_lot()
             except Exception:  # une erreur imprévue ne doit pas arrêter les lots suivants
                 log.exception("relance auto : lot en échec")
-        _ETAT["prochain_lot"] = datetime.now() + _intervalle()
-        await asyncio.sleep(_intervalle().total_seconds())
+                _ETAT["dernier_lot"] = datetime.now()
+        await asyncio.sleep(tic_s)
 
 
 def apercu(a: Action) -> dict | None:
@@ -214,7 +243,7 @@ def apercu(a: Action) -> dict | None:
         return None
     objet, corps = message(a)
     return {"envoi_le": envoi_le(a).isoformat(), "pret": envoi_le(a) <= config.TODAY,
-            "prochain_lot": _ETAT["prochain_lot"], "objet": objet, "corps": corps}
+            "prochain_lot": prochain_lot(), "objet": objet, "corps": corps}
 
 
 @router.get("/api/relances/auto")
@@ -228,4 +257,5 @@ def etat() -> dict:
                     "en_attente": len(en_attente(f)), "planifiees": len(plan),
                     "prochaine_date": min((envoi_le(a) for a in plan), default=None)}
     return {"actif": cockpit.relance_auto_active(), "lot": _lot(), "intervalle_min": int(_intervalle().total_seconds() // 60),
-            "envoyees": len(partis), "en_attente": len(en_attente()), "files": files, **_ETAT}
+            "envoyees": len(partis), "en_attente": len(en_attente()), "files": files, **_ETAT,
+            "prochain_lot": prochain_lot()}

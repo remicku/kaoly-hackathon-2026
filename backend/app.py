@@ -3,7 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -43,7 +43,14 @@ async def lifespan(_: FastAPI):
     state.save(force=True)
 
 
-app = FastAPI(title="Brévane 2.0", lifespan=lifespan)
+async def _activite(request: Request) -> None:
+    """Une requête faite par la page de l'app dans un navigateur (pas un robot, un webhook ou le health check) :
+    quelqu'un l'utilise, les messages automatiques peuvent partir (backend/api/relances.py)."""
+    if request.headers.get("sec-fetch-site") == "same-origin":
+        relances.signaler_activite()
+
+
+app = FastAPI(title="Brévane 2.0", lifespan=lifespan, dependencies=[Depends(_activite)])
 
 
 @app.get("/api/health")

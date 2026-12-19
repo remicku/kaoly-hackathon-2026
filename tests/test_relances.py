@@ -1,5 +1,6 @@
 """Relances de paiement automatiques : modèles, lots, file humaine réduite aux mises en demeure. Sans réseau."""
 import asyncio
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -11,7 +12,9 @@ from backend.api import cockpit, relances
 def fresh_state(monkeypatch):
     monkeypatch.setattr(cockpit, "_STATE", {})
     monkeypatch.setattr(outbox, "OUTBOX", [])
-    monkeypatch.setattr(relances, "_ETAT", {"dernier_lot": None, "prochain_lot": None, "derniere_erreur": None})
+    monkeypatch.setattr(relances, "_ETAT", {"dernier_lot": None, "derniere_erreur": None})
+    monkeypatch.setattr(relances, "_ACTIVITE", {"derniere": None})
+    monkeypatch.delenv("EMAIL_MAX_JOUR", raising=False)
     monkeypatch.delenv("RELANCE_AUTO", raising=False)
 
 
@@ -79,6 +82,54 @@ def test_status_endpoint(client, smtp_ok):
     asyncio.run(relances.lancer_lot(2))
     e = client.get("/api/relances/auto").json()
     assert e["actif"] is True and e["envoyees"] == 2 and e["en_attente"] > 0 and e["derniere_erreur"] is None
+
+
+def test_no_batch_while_nobody_uses_the_app():
+    assert relances.prochain_lot() is None
+    relances.signaler_activite()
+    assert relances.prochain_lot() is not None
+    relances._ACTIVITE["derniere"] -= relances.EN_USAGE + timedelta(minutes=1)
+    assert relances.prochain_lot() is None
+
+
+def test_next_batch_waits_for_the_interval_after_the_last_one():
+    relances.signaler_activite()
+    relances._ETAT["dernier_lot"] = datetime.now()
+    assert relances.prochain_lot() - relances._ETAT["dernier_lot"] == relances._intervalle()
+
+
+def test_only_the_app_page_counts_as_activity(client):
+    client.get("/api/relances/auto")  # robot, webhook, health check, lien ouvert à la main
+    assert relances._ACTIVITE["derniere"] is None
+    client.get("/api/relances/auto", headers={"Sec-Fetch-Site": "same-origin"})  # fetch de la page de l'app
+    assert relances._ACTIVITE["derniere"] is not None
+
+
+def _tourner(boucle_s: float = 0.05):
+    async def run():
+        t = asyncio.create_task(relances.boucle(premier_lot_s=0, tic_s=0.01))
+        await asyncio.sleep(boucle_s)
+        t.cancel()
+    asyncio.run(run())
+
+
+def test_loop_sends_nothing_when_the_app_is_closed(smtp_ok):
+    _tourner()
+    assert smtp_ok == [] and relances._ETAT["dernier_lot"] is None
+
+
+def test_loop_sends_one_batch_while_the_app_is_open(smtp_ok, monkeypatch):
+    monkeypatch.setenv("RELANCE_AUTO_LOT", "3")
+    relances.signaler_activite()
+    _tourner()
+    assert len(smtp_ok) == 3  # un seul lot : le suivant attend l'intervalle
+
+
+def test_daily_cap_stops_the_batch_without_calling_the_api(smtp_ok, monkeypatch):
+    monkeypatch.setenv("EMAIL_MAX_JOUR", "2")
+    assert len(asyncio.run(relances.lancer_lot(5))) == 2 and len(smtp_ok) == 2
+    assert asyncio.run(relances.lancer_lot(5)) == [] and len(smtp_ok) == 2
+    assert "cap" in relances._ETAT["derniere_erreur"]
 
 
 # ------------------------------------------------------------------ renouvellements et relances de devis
