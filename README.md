@@ -8,7 +8,9 @@
 | **Builders** | Rémi Brenaut ([@remicku](https://github.com/remicku)) · Quentin Lauret ([@quentin-lauret](https://github.com/quentin-lauret)) |
 | **Live app (1 click, no login)** | **[https://brevane-production.up.railway.app](https://brevane-production.up.railway.app)** |
 | **Demo link** | _to be added once recorded against the live URL_ |
-| **AI workflow chart** | [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) (Mermaid, renders on GitHub) |
+| **AI orchestration chart** | [`docs/assets/ai-orchestration-chart.png`](docs/assets/ai-orchestration-chart.png) (below), Mermaid sources in [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) |
+
+![AI orchestration chart: how we built it with AI, and how AI runs inside the product](docs/assets/ai-orchestration-chart.png)
 
 > **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, **Checks & warranties**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
 
@@ -88,62 +90,68 @@ Every number on screen can be traced to `data/` through the IDs shown on the car
 ### How we built it with AI
 
 ```mermaid
-flowchart TD
-    subgraph R["1 · Research before code"]
-        RAW["20 raw French exports<br/>Paris: Sellsy + Sage · Lyon: EBP"] --> AUDIT["research/audit_brevane.py<br/>recomputes every figure from the raw files"]
-        DOCS["13 memos + 15 interviews<br/>(English copies)"] --> KB
-        AUDIT --> KB["KNOWLEDGE_BASE.md<br/>interview claims vs data, verified numbers"]
+flowchart LR
+    subgraph R["1 · Research · 10:00–12:00<br/>Rémi + Claude Code"]
+        direction TB
+        RAW["20 raw French exports<br/>Paris: Sellsy + Sage<br/>Lyon: EBP (; + BOM, decimal commas)"] --> AUDIT["audit_brevane.py<br/>recomputes every figure<br/>from the raw files"]
+        DOCS["13 memos + 15 interviews"] --> KB
+        AUDIT --> KB["KNOWLEDGE_BASE.md<br/>what people say<br/>vs what the data shows"]
     end
-    subgraph P["2 · Plan and contract"]
-        KB --> PLAN["Two-person implementation plan<br/>shared pydantic + TypeScript contract<br/>tests written from the knowledge-base numbers"]
+    subgraph P["2 · Plan · 12:00–12:25<br/>Quentin + Claude Code"]
+        direction TB
+        PLAN["Two-person implementation plan<br/>shared pydantic + TypeScript contract<br/>explicit file ownership"]
+        PLAN --> TFIRST["Tests written first<br/>from the knowledge-base numbers"]
     end
-    subgraph B["3 · Parallel build: 2 humans, each with Claude Code"]
-        PLAN --> PA["Person A sessions<br/>data loader · client identity · 15 agent tools<br/>agent loop + amount guard · phone line · inbox<br/>office app redesign · automatic reminders · English UI"]
-        PLAN --> PB["Person B sessions<br/>app shell · Docker · outbox · cockpit · invoices<br/>morning brief · customer file · planning<br/>checks & warranties · state volume"]
-        PB --> SUB["3 subagents in separate git worktrees<br/>collection + renewals · invoices to issue · quotes"]
+    subgraph B["3 · Parallel build · 12:25–16:20<br/>one Claude Code session per builder"]
+        direction TB
+        PA["Quentin<br/>data loader · client identity<br/>15 agent tools · amount guard<br/>overflow phone line (Vapi) · call-backs<br/>office app · automatic reminders"]
+        PB["Rémi<br/>Docker + Railway · outbox<br/>LLM provider chain · invoice pages<br/>customer file · morning brief<br/>planning · checks & warranties"]
+        PB --> SUB["3 Claude Code subagents<br/>one git worktree each<br/>collection + renewals<br/>invoices to issue · quotes"]
     end
     subgraph V["4 · Verification"]
-        TDD["TDD: 181 pytest tests<br/>966 invoices / €800,434 · DSO 72 d · 65 renewals / €85,220<br/>every invoice page total = engine amount"]
-        BUG["Data bug caught by a failing test<br/>duplicated intervention row: 109 bills, not 110"]
-        BENCH["LLM benchmark on real tool calls<br/>latency and free quotas: Gemini · NVIDIA NIM · Groq"]
+        direction TB
+        TDD["181 pytest tests<br/>966 invoices / €800,434<br/>DSO 72 d · 65 renewals / €85,220<br/>invoice page total = engine amount"]
+        TDD --> BUG["A failing test caught a data bug<br/>duplicated row: 109 bills, not 110"]
+        BENCH["LLM benchmark on real tool calls<br/>latency + free quotas<br/>→ Gemini, NVIDIA NIM, Groq"]
         UI["Headless Chrome checks<br/>desktop and 390 px"]
     end
-    PA --> TDD
-    SUB --> TDD
-    TDD --> BUG
-    PB --> UI
-    TDD --> SHIP["5 · Railway (one Docker image) · live URL<br/>check_submission.py"]
-    BENCH --> SHIP
-    UI --> SHIP
+    SHIP["5 · Live on Railway<br/>since 13:00<br/>one Docker image<br/>redeployed after each feature<br/>check_submission.py passes"]
+    R --> P --> B --> V --> SHIP
 ```
 
 ### How AI runs inside the product
 
+Purple: LLM. Green: a human. Grey: deterministic code, no AI.
+
 ```mermaid
 flowchart TD
-    DATA["Brévane data<br/>Paris + Lyon CSV / JSONL"] --> ENG["Deterministic rules engine (Python)<br/>identity · contract scope from the fleet · 2026 price grid<br/>6-week billing rule · reminder stages · renewals"]
+    DATA["Brévane data, loaded at startup<br/>Paris: Sellsy · Sage · Lyon: EBP · planning · stock · fleet"] --> ENG["Deterministic rules engine (Python, no AI)<br/>client identity · contract scope · 2026 price grid<br/>6-week billing · reminder stages · renewals · leak checks"]
     subgraph AG["Customer agent"]
-        CH["Overflow phone line (Vapi) · customer e-mails"] --> LLM["LLM + 15 tools<br/>Gemini flash-lite, then NVIDIA Nemotron, then Groq gpt-oss<br/>(Claude when an Anthropic key is set)"]
+        CH["Overflow phone line (Vapi) · customer e-mails"] --> LLM["LLM + 15 tools<br/>Gemini flash-lite → NVIDIA Nemotron → Groq gpt-oss<br/>next provider on quota · Claude when a key is set"]
         LLM --> GUARD["Amount guard<br/>a euro amount no tool returned → blocked, ticket to a human"]
     end
     subgraph CO["Morning work"]
         Q["Queues: invoices · collections · renewals · quotes"]
-        Q --> AUTO["Automatic payment reminders<br/>fixed templates, engine figures only"]
+        Q --> AUTO["Automatic payment reminders<br/>fixed templates, engine figures only, no LLM"]
         Q --> DRAFT["LLM drafts the e-mail<br/>card figures only, same guard"]
         DRAFT --> HUMAN["Employee rereads and sends<br/>name required for a quote above €1,500"]
     end
-    ENG --> LLM
+    ENG -- "tool results" --> LLM
     ENG --> Q
-    ENG --> FILE["Customer file · planning + stock · leak checks · warranty claims<br/>invoice pages · morning brief"]
+    ENG --> FILE["Customer file · planning + parts · leak checks<br/>warranty claims · invoice pages · morning brief"]
     LLM -. "payment announced · invoice disputed · quote prioritised" .-> Q
-    GUARD --> CB["Call-backs: summary · transcript · prepared quote"]
+    GUARD --> CB["Call-back card: summary · transcript · prepared quote"]
     CB --> ADV["Advisor calls back"]
     GUARD --> MAILD["Drafted reply, reread by an employee"]
     MAILD --> OUT["Outbox → demo inbox (Resend)<br/>never a real customer"]
-    CB --> VOL[("Railway volume<br/>call-backs · messages · quotes · queue state")]
-    OUT --> VOL
     HUMAN --> OUT
     AUTO --> OUT
+    CB --> VOL[("Railway volume<br/>call-backs · messages · quotes · queue state")]
+    OUT --> VOL
+    classDef ai fill:#EDE7F6,stroke:#7E57C2,color:#311B92
+    classDef human fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    class LLM,DRAFT ai
+    class HUMAN,MAILD,ADV human
 ```
 
 **Key choices:**
