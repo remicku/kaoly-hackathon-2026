@@ -75,6 +75,18 @@ export interface OutboxMessage {
   envoye_le: string
   livre: boolean
   erreur: string | null
+  auto?: boolean
+}
+
+export interface RelancesAuto {
+  actif: boolean
+  lot: number
+  intervalle_min: number
+  envoyees: number
+  en_attente: number
+  dernier_lot: string | null
+  prochain_lot: string | null
+  derniere_erreur: string | null
 }
 
 export interface AgentRequest {
@@ -105,6 +117,7 @@ export interface QueueSummary {
   nb: number
   montant_eur: number
   validation: number
+  auto?: number
 }
 
 export interface ActionRules {

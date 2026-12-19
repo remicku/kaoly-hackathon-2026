@@ -26,3 +26,38 @@ export function formatDate(iso: string): string {
 export function formatDateCourte(iso: string): string {
   return dateCourte.format(parse(iso))
 }
+
+/** Horodatage de liste : heure si aujourd'hui, sinon « 12 déc. », sinon date complète. */
+export function quand(iso: string): string {
+  const d = parse(iso)
+  const now = new Date()
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  }
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+  }
+  return d.toLocaleDateString('fr-FR')
+}
+
+/** Date et heure complètes, pour l'en-tête d'un message. */
+export function dateHeure(iso: string): string {
+  return parse(iso).toLocaleString('fr-FR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** Texte du moteur (« a · b · c ») rendu en phrase : « A, b, c. » */
+export function phrase(texte: string): string {
+  const s = texte
+    .split(' · ')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .join(', ')
+  if (!s) return s
+  return s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.')
+}

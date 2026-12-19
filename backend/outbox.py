@@ -106,7 +106,7 @@ def _send_whatsapp(to: str, body: str) -> None:
 
 
 async def send(canal: Literal["email", "whatsapp"], destinataire_prevu: str, objet: str, corps: str,
-               action_id: str | None = None) -> OutboxMessage:
+               action_id: str | None = None, auto: bool = False) -> OutboxMessage:
     demo = (config.DEMO_EMAIL if canal == "email" else config.DEMO_WHATSAPP).strip()
     livre, erreur = False, None
     if not demo:
@@ -125,7 +125,7 @@ async def send(canal: Literal["email", "whatsapp"], destinataire_prevu: str, obj
             erreur = f"échec de l'envoi : {e or type(e).__name__}"
     msg = OutboxMessage(
         id=f"MSG-{next(_SEQ):04d}", canal=canal, destinataire_prevu=destinataire_prevu, destinataire_demo=demo,
-        objet=objet, corps=corps, action_id=action_id, envoye_le=datetime.now(), livre=livre, erreur=erreur,
+        objet=objet, corps=corps, action_id=action_id, envoye_le=datetime.now(), livre=livre, erreur=erreur, auto=auto,
     )
     OUTBOX.append(msg)
     return msg

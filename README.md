@@ -47,7 +47,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
    | Contract renewals within 90 days | 75 | 98 810 €/year |
    | Quotes waiting to be sent | 34 | 527 645 € HT |
 
-   Each card shows its source IDs (invoice, contract, intervention, quote). « Préparer le message » asks the LLM for a draft that may only use the card's figures; the employee edits it and clicks « Valider et envoyer ». A formal notice (1 367 cases) or a quote above 1 500 € HT cannot leave without the validator's name.
+   Each card shows its source IDs (invoice, contract, intervention, quote). « Préparer le message » asks the LLM for a draft that may only use the card's figures; the employee edits it and clicks « Valider et envoyer ». A formal notice (1 367 cases) or a quote above 1 500 € HT cannot leave without the validator's name. Payment reminders need no one, formal notices included (2 339 invoices): they go out on their own, in batches of `RELANCE_AUTO_LOT` every `RELANCE_AUTO_INTERVALLE_MIN` minutes, from a fixed template per step filled with the engine's figures (the 40 € indemnity and article L441-10 only in the formal notice); `RELANCE_AUTO=0` puts them back in the queue, where a formal notice again needs the validator's name.
 
 **Shared state:** when a customer says « I paid » or « I dispute this invoice », the agent pauses or freezes the reminder and the invoice leaves the collection queue at once; a dispute opens a ticket for accounting and never promises a credit note.
 

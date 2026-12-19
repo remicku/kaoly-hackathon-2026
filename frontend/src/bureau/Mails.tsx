@@ -1,157 +1,257 @@
-import { useEffect, useState } from "react";
-import { get, post } from "../api";
-import type { AgentReply, OutboxMessage } from "../types";
-import { newSessionId } from "./session";
-import { label } from "../labels";
+import { useState } from 'react'
+import { post } from '../api'
+import { dateHeure, quand } from '../format'
+import { label } from '../labels'
+import type { AgentReply, OutboxMessage } from '../types'
+import { Avatar, LigneBoite, Squelette, Vide, Vue } from '../ui'
+import { newSessionId } from './session'
 
-type DemoEmail = {
-  id: string;
-  thread: string;
-  boite: string;
-  date: string;
-  de: string;
-  objet: string;
-  corps: string;
-  client_id: string;
-  client_nom: string;
-  site: "Paris" | "Lyon";
-};
+export type MailClient = {
+  id: string
+  thread: string
+  boite: string
+  date: string
+  de: string
+  objet: string
+  corps: string
+  client_id: string
+  client_nom: string
+  site: 'Paris' | 'Lyon'
+}
 
-const dateFr = (iso: string) =>
-  new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+type Reponse = {
+  brouillon: string | null
+  outils: string[]
+  escalade: boolean
+  resultat: OutboxMessage | null
+  etat: 'repos' | 'redaction' | 'envoi'
+  erreur: string | null
+}
 
-function MailCard({ mail }: { mail: DemoEmail }) {
-  const [brouillon, setBrouillon] = useState<string | null>(null);
-  const [outils, setOutils] = useState<string[]>([]);
-  const [escalade, setEscalade] = useState(false);
-  const [etat, setEtat] = useState<"repos" | "redaction" | "envoi">("repos");
-  const [resultat, setResultat] = useState<OutboxMessage | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
+const VIDE: Reponse = { brouillon: null, outils: [], escalade: false, resultat: null, etat: 'repos', erreur: null }
+const boiteDe = (m: MailClient) => (m.boite.startsWith('sav-lyon') ? 'SAV Lyon' : 'SAV Paris')
 
+function Detail({
+  mail,
+  rep,
+  maj,
+  onEnvoye,
+}: {
+  mail: MailClient
+  rep: Reponse
+  maj: (p: Partial<Reponse>) => void
+  onEnvoye: () => void
+}) {
   const preparer = async () => {
-    setEtat("redaction");
-    setErreur(null);
-    setResultat(null);
+    maj({ etat: 'redaction', erreur: null })
     try {
-      const r = await post<AgentReply>("/api/agent", {
+      const r = await post<AgentReply>('/api/agent', {
         session_id: newSessionId(`mail-${mail.id}`),
         message: `Objet : ${mail.objet}\n\n${mail.corps}`,
         client_id: mail.client_id,
-        canal: "email",
-      });
-      setBrouillon(r.reponse);
-      setOutils(r.outils_appeles);
-      setEscalade(r.escalade);
+        canal: 'email',
+      })
+      maj({ brouillon: r.reponse, outils: r.outils_appeles, escalade: r.escalade, etat: 'repos' })
     } catch {
-      setErreur("Le brouillon n'a pas pu être préparé. Réessayez.");
-    } finally {
-      setEtat("repos");
+      maj({ etat: 'repos', erreur: "Le brouillon n'a pas pu être préparé. Réessayez." })
     }
-  };
+  }
 
   const envoyer = async () => {
-    if (!brouillon?.trim()) return;
-    setEtat("envoi");
-    setErreur(null);
+    if (!rep.brouillon?.trim()) return
+    maj({ etat: 'envoi', erreur: null })
     try {
-      setResultat(await post<OutboxMessage>(`/api/demo/emails/${encodeURIComponent(mail.id)}/reply`, { corps: brouillon }));
+      const m = await post<OutboxMessage>(`/api/demo/emails/${encodeURIComponent(mail.id)}/reply`, {
+        corps: rep.brouillon,
+      })
+      maj({ resultat: m, etat: 'repos' })
+      onEnvoye()
     } catch {
-      setErreur("L'envoi a échoué. Réessayez.");
-    } finally {
-      setEtat("repos");
+      maj({ etat: 'repos', erreur: "L'envoi a échoué. Réessayez." })
     }
-  };
+  }
+
+  const occupe = rep.etat !== 'repos'
 
   return (
-    <article className="ag-mail">
-      <header className="ag-mail-tete">
-        <span className="ag-badge">{mail.boite.startsWith("sav-lyon") ? "SAV Lyon" : "SAV Paris"}</span>
-        <span className="ag-mail-date">{dateFr(mail.date)}</span>
+    <article className="fil">
+      <header className="fil-tete">
+        <div className="fil-titres">
+          <h1>{mail.objet}</h1>
+          <p className="fil-sous">
+            <span>{mail.client_nom}</span>
+            <span className="tag">{mail.site}</span>
+            <span className="tag">{boiteDe(mail)}</span>
+          </p>
+        </div>
       </header>
-      <h3 className="ag-mail-objet">{mail.objet}</h3>
-      <p className="ag-mail-de">
-        {mail.client_nom} · {mail.de}
-      </p>
-      <blockquote className="ag-mail-corps">{mail.corps}</blockquote>
 
-      {brouillon === null ? (
-        <button type="button" className="ag-btn ag-primaire" onClick={preparer} disabled={etat !== "repos"}>
-          {etat === "redaction" ? "Rédaction en cours…" : "Préparer la réponse"}
-        </button>
-      ) : (
-        <div className="ag-brouillon">
-          <label className="ag-brouillon-label" htmlFor={`rep-${mail.id}`}>
-            Réponse proposée (modifiable)
-          </label>
-          <textarea
-            id={`rep-${mail.id}`}
-            className="ag-textarea"
-            value={brouillon}
-            onChange={(e) => setBrouillon(e.target.value)}
-            rows={8}
-            disabled={etat !== "repos" || resultat !== null}
-          />
-          {escalade && <p className="ag-escalade">Un conseiller a aussi été prévenu.</p>}
-          {outils.length > 0 && (
-            <p className="ag-outils">
-              <span className="ag-outils-titre">Vérifié dans les données :</span>{" "}
-              {[...new Set(outils)].map((o) => label(o)).join(" · ")}
-            </p>
-          )}
-          {resultat === null && (
-            <div className="ag-actions">
-              <button
-                type="button"
-                className="ag-btn ag-primaire"
-                onClick={envoyer}
-                disabled={etat !== "repos" || !brouillon.trim()}
-              >
-                {etat === "envoi" ? "Envoi…" : "Valider et envoyer"}
-              </button>
-              <button type="button" className="ag-btn" onClick={preparer} disabled={etat !== "repos"}>
+      <div className="fil-corps">
+        <section className="message">
+          <header className="message-tete">
+            <Avatar nom={mail.client_nom} />
+            <div className="message-qui">
+              <strong>{mail.client_nom}</strong>
+              <span>{mail.de}</span>
+            </div>
+            <time className="message-date">{dateHeure(mail.date)}</time>
+          </header>
+          <p className="message-texte">{mail.corps}</p>
+        </section>
+
+        {rep.resultat && (
+          <section className="message message-sortant">
+            <header className="message-tete">
+              <Avatar nom="Brévane" />
+              <div className="message-qui">
+                <strong>Brévane</strong>
+                <span>
+                  {rep.resultat.livre
+                    ? `Envoyé à ${rep.resultat.destinataire_demo}`
+                    : `Non envoyé : ${rep.resultat.erreur ?? 'canal non configuré'}`}
+                </span>
+              </div>
+              <time className="message-date">{dateHeure(rep.resultat.envoye_le)}</time>
+            </header>
+            <p className="message-texte">{rep.resultat.corps}</p>
+          </section>
+        )}
+      </div>
+
+      {!rep.resultat?.livre && (
+        <div className="redaction">
+          <div className="redaction-tete">
+            <span>
+              À <strong>{mail.de}</strong>
+            </span>
+            {rep.brouillon !== null && (
+              <button type="button" className="lien" onClick={preparer} disabled={occupe}>
                 Rédiger à nouveau
               </button>
+            )}
+          </div>
+          {rep.brouillon === null ? (
+            <div className="redaction-vide">
+              <p>L'assistant rédige une réponse à partir du dossier du client. Vous la relisez avant l'envoi.</p>
+              <button type="button" className="btn btn-primaire" onClick={preparer} disabled={occupe}>
+                {rep.etat === 'redaction' ? 'Rédaction…' : 'Préparer la réponse'}
+              </button>
             </div>
+          ) : (
+            <>
+              <textarea
+                className="redaction-texte"
+                aria-label="Réponse"
+                value={rep.brouillon}
+                onChange={(e) => maj({ brouillon: e.target.value })}
+                disabled={occupe}
+                rows={9}
+              />
+              {(rep.outils.length > 0 || rep.escalade) && (
+                <div className="redaction-verif">
+                  {rep.outils.length > 0 && <span className="redaction-verif-titre">Vérifié dans le dossier</span>}
+                  {[...new Set(rep.outils)].map((o) => (
+                    <span key={o} className="tag">
+                      {label(o)}
+                    </span>
+                  ))}
+                  {rep.escalade && <span className="tag tag-a_rappeler">Conseiller prévenu</span>}
+                </div>
+              )}
+              <div className="redaction-pied">
+                <button
+                  type="button"
+                  className="btn btn-primaire"
+                  onClick={envoyer}
+                  disabled={occupe || !rep.brouillon.trim()}
+                >
+                  {rep.etat === 'envoi' ? 'Envoi…' : 'Envoyer'}
+                </button>
+                <span className="redaction-note">Les envois partent vers l'adresse de test.</span>
+              </div>
+            </>
+          )}
+          {rep.erreur && (
+            <p className="erreur" role="alert">
+              {rep.erreur}
+            </p>
           )}
         </div>
       )}
-
-      {resultat &&
-        (resultat.livre ? (
-          <p className="ag-ok">Mode démo : envoyé à {resultat.destinataire_demo} (et non au client).</p>
-        ) : (
-          <p className="ag-warn">
-            Non envoyé : {resultat.erreur ?? "canal non configuré"}. Le message est enregistré dans l'historique
-            d'envoi.
-          </p>
-        ))}
-      {erreur && <p className="ag-warn">{erreur}</p>}
     </article>
-  );
+  )
 }
 
-export default function Mails() {
-  const [mails, setMails] = useState<DemoEmail[] | null>(null);
-  const [erreur, setErreur] = useState(false);
+type Props = { mails: MailClient[] | null; erreur: boolean; onEnvoye: () => void }
 
-  useEffect(() => {
-    get<DemoEmail[]>("/api/demo/emails")
-      .then(setMails)
-      .catch(() => setErreur(true));
-  }, []);
+export default function Mails({ mails, erreur, onEnvoye }: Props) {
+  const [sel, setSel] = useState<string | null>(null)
+  const [reponses, setReponses] = useState<Record<string, Reponse>>({})
 
-  if (erreur) return <p className="ag-warn">Les mails n'ont pas pu être chargés.</p>;
-  if (!mails) return <p className="ag-muted">Chargement des mails…</p>;
+  const courant = mails?.find((m) => m.id === sel) ?? mails?.[0] ?? null
+  const maj = (id: string) => (p: Partial<Reponse>) =>
+    setReponses((all) => ({ ...all, [id]: { ...(all[id] ?? VIDE), ...p } }))
 
   return (
-    <section className="ag-mails" aria-label="Mails clients">
-      <p className="ag-muted">
-        Vrais mails de relance reçus sur les boîtes SAV de Paris et de Lyon. L'agent prépare la réponse avec les
-        données du dossier ; vous la relisez avant l'envoi.
-      </p>
-      {mails.map((m) => (
-        <MailCard key={m.id} mail={m} />
-      ))}
-    </section>
-  );
+    <Vue
+      ouvert={sel !== null}
+      onRetour={() => setSel(null)}
+      liste={
+        <>
+          <header className="liste-tete">
+            <h1>Mails</h1>
+            <p className="liste-sous">Boîtes SAV de Paris et de Lyon</p>
+          </header>
+          {erreur ? (
+            <Vide titre="Les mails n'ont pas pu être chargés">Rechargez la page dans un instant.</Vide>
+          ) : !mails ? (
+            <Squelette />
+          ) : mails.length === 0 ? (
+            <Vide titre="Boîte vide" />
+          ) : (
+            <div className="liste">
+              {mails.map((m) => {
+                const envoye = reponses[m.id]?.resultat?.livre
+                return (
+                  <LigneBoite
+                    key={m.id}
+                    active={m.id === courant?.id}
+                    onClick={() => setSel(m.id)}
+                    l={{
+                      id: m.id,
+                      nom: m.client_nom,
+                      quand: quand(m.date),
+                      objet: m.objet,
+                      extrait: m.corps,
+                      fort: !envoye,
+                      etiquettes: (
+                        <>
+                          <span className="tag">{boiteDe(m)}</span>
+                          {envoye && <span className="tag tag-traite">Répondu</span>}
+                          {!envoye && reponses[m.id]?.brouillon && <span className="tag">Brouillon</span>}
+                        </>
+                      ),
+                    }}
+                  />
+                )
+              })}
+            </div>
+          )}
+        </>
+      }
+      detail={
+        courant ? (
+          <Detail
+            key={courant.id}
+            mail={courant}
+            rep={reponses[courant.id] ?? VIDE}
+            maj={maj(courant.id)}
+            onEnvoye={onEnvoye}
+          />
+        ) : (
+          <Vide titre="Aucun mail sélectionné" />
+        )
+      }
+    />
+  )
 }

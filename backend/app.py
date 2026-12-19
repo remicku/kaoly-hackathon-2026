@@ -14,7 +14,7 @@ from backend.agent.callbacks import router as callbacks_router
 from backend.agent.vapi import router as vapi_router
 from backend.agent.voice import router as voice_router
 from backend.agent.whatsapp import router as whatsapp_router
-from backend.api import cockpit
+from backend.api import cockpit, relances
 from backend.api.agent import router as agent_router
 from backend.api.quotes import router as quotes_router
 from backend.engine.data import get_data
@@ -29,7 +29,9 @@ DIST = Path(__file__).parent.parent / "frontend" / "dist"
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(get_data)  # load the CSVs once at startup, not on the first visitor's request
     await asyncio.to_thread(cockpit.warm)  # morning queues (invoices, collection, renewals)
+    lots = asyncio.create_task(relances.boucle())  # payment reminders go out on their own, in batches
     yield
+    lots.cancel()
 
 
 app = FastAPI(title="Brévane 2.0", lifespan=lifespan)
@@ -51,6 +53,7 @@ app.include_router(agent_router)
 app.include_router(quotes_router)
 app.include_router(whatsapp_router)
 app.include_router(cockpit.router)
+app.include_router(relances.router)
 app.include_router(callbacks_router)
 app.include_router(voice_router)
 app.include_router(vapi_router)
