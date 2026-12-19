@@ -17,6 +17,7 @@ from backend.agent.whatsapp import router as whatsapp_router
 from backend.api import cockpit
 from backend.api.agent import router as agent_router
 from backend.api.brief import router as brief_router
+from backend.api.clients import router as clients_router
 from backend.api.invoices import router as invoices_router
 from backend.api.quotes import router as quotes_router
 from backend.engine.data import get_data
@@ -53,6 +54,7 @@ app.include_router(agent_router)
 app.include_router(quotes_router)
 app.include_router(invoices_router)
 app.include_router(brief_router)
+app.include_router(clients_router)
 app.include_router(whatsapp_router)
 app.include_router(cockpit.router)
 app.include_router(callbacks_router)
