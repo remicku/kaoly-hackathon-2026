@@ -1,0 +1,151 @@
+"""Boucle de l'agent client : Claude + outils du moteur de règles, garde-fou des montants."""
+import json
+import logging
+import re
+from pathlib import Path
+
+import anthropic
+
+from backend import config, llm
+from backend.agent import tools as agent_tools
+from backend.engine.data import get_data
+from backend.engine.identity import get_client
+from backend.models import AgentReply, AgentRequest, Quote
+
+log = logging.getLogger(__name__)
+
+PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8").replace(
+    "{today}", config.TODAY.strftime("%d/%m/%Y"))
+SESSIONS: dict[str, list] = {}
+
+ESCALADE_MSG = "Je transmets votre demande à un conseiller, qui revient vers vous rapidement."
+GARDE_FOU_MSG = ("Je préfère faire vérifier ce point par un conseiller avant de vous donner un chiffre. "
+                 "Je lui transmets votre demande, il revient vers vous rapidement.")
+INDISPONIBLE_MSG = ("Notre assistant est momentanément indisponible. Je transmets votre demande à un conseiller, "
+                    "qui revient vers vous rapidement.")
+
+_AMOUNT_IN_REPLY = re.compile(r"\d[\d \u00a0\u202f.,]*\s?€")
+_NUM_IN_SOURCE = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
+
+
+def _parse_amount(raw: str) -> float | None:
+    """'1 176,38' / '1176.38' / '1.176,38' / '250' -> float."""
+    s = re.sub(r"[ \u00a0\u202f€]", "", raw).strip(".,")
+    if not s:
+        return None
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
+        s = s.replace(".", "")
+    try:
+        return round(float(s), 2)
+    except ValueError:
+        return None
+
+
+def montants_non_sources(reponse: str, sorties_outils: list[str]) -> list[str]:
+    """Montants en euros de la réponse qui n'apparaissent dans aucune sortie d'outil (au centime près)."""
+    sources: set[float] = set()
+    for out in sorties_outils:
+        for m in _NUM_IN_SOURCE.finditer(out):
+            v = _parse_amount(m.group(0))
+            if v is not None:
+                sources.add(v)
+    bad = []
+    for m in _AMOUNT_IN_REPLY.finditer(reponse):
+        raw = m.group(0).strip()
+        v = _parse_amount(raw)
+        if v is not None and v not in sources:
+            bad.append(raw)
+    return bad
+
+
+def _user_text(req: AgentRequest, first_turn: bool) -> str:
+    parts = []
+    if first_turn:
+        canal = {"web": "chat web (ou appel vocal)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
+        parts.append(f"[Canal : {canal}]")
+        ref = get_client(get_data(), req.client_id) if req.client_id else None
+        if ref:
+            parts.append(f"[Appelant déjà identifié : client_id={ref.id}, {ref.nom} ({ref.site})"
+                         + (f", téléphone {ref.telephone}" if ref.telephone else "") + "]")
+        if req.canal == "email":
+            parts.append("[Rédigez une réponse par e-mail : formule d'appel, corps court, signature "
+                         "« Le service client Brévane ».]")
+    parts.append(req.message)
+    return "\n".join(parts)
+
+
+def _quote_from(trace: list[tuple[str, str]]) -> Quote | None:
+    for name, out in reversed(trace):
+        if name == "creer_devis":
+            try:
+                data = json.loads(out)
+                if "devis" in data:
+                    return Quote.model_validate(data["devis"])
+            except (ValueError, TypeError):
+                return None
+    return None
+
+
+async def repondre(req: AgentRequest) -> AgentReply:
+    history = SESSIONS.setdefault(req.session_id, [])
+    user_msg = {"role": "user", "content": _user_text(req, first_turn=not history)}
+    trace: list[tuple[str, str]] = []
+    token = agent_tools.TRACE.set(trace)
+    new_messages: list = []
+    last = None
+    try:
+        runner = llm.client.beta.messages.tool_runner(
+            model=config.MODEL,
+            max_tokens=16000,
+            system=PROMPT,
+            tools=agent_tools.TOOLS,
+            messages=[*history, user_msg],
+            output_config={"effort": "low"},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            max_iterations=12,
+        )
+        async for message in runner:
+            last = message
+            new_messages.append(message.to_param())
+            tool_results = await runner.generate_tool_call_response()
+            if tool_results:
+                new_messages.append(tool_results)
+    except (anthropic.APIError, TypeError) as e:
+        # TypeError : le SDK la lève quand aucun identifiant n'est configuré (pas de clé API).
+        log.exception("agent: Claude API unavailable")
+        ticket = json.loads(await agent_tools.ouvrir_ticket(
+            "sav", f"Agent indisponible ({type(e).__name__}). Message du client : {req.message}",
+            req.client_id or ""))["ticket"]
+        return AgentReply(session_id=req.session_id, reponse=INDISPONIBLE_MSG, outils_appeles=[n for n, _ in trace],
+                          escalade=True, ticket=ticket)
+    finally:
+        agent_tools.TRACE.reset(token)
+
+    called = [n for n, _ in trace]
+    outputs = [o for _, o in trace]
+    ticket = next((json.loads(o)["ticket"] for n, o in trace if n == "ouvrir_ticket"), None)
+    if last is None or last.stop_reason in ("refusal", "max_tokens"):
+        history.extend([user_msg, {"role": "assistant", "content": ESCALADE_MSG}])
+        return AgentReply(session_id=req.session_id, reponse=ESCALADE_MSG, outils_appeles=called,
+                          escalade=True, ticket=ticket)
+
+    reponse = "".join(b.text for b in last.content if b.type == "text").strip()
+    bad = montants_non_sources(reponse, outputs)
+    if bad:
+        log.warning("agent: unsourced amounts blocked: %s", bad)
+        ticket = json.loads(await agent_tools.ouvrir_ticket(
+            "sav", f"Réponse bloquée par le garde-fou (montants non sourcés : {', '.join(bad)}). "
+                   f"Message du client : {req.message}", req.client_id or ""))["ticket"]
+        # Ce tour est remplacé par l'escalade (ajout en fin d'historique seulement).
+        history.extend([user_msg, {"role": "assistant", "content": GARDE_FOU_MSG}])
+        return AgentReply(session_id=req.session_id, reponse=GARDE_FOU_MSG, outils_appeles=called + ["garde_fou"],
+                          escalade=True, ticket=ticket)
+
+    history.extend([user_msg, *new_messages])
+    return AgentReply(session_id=req.session_id, reponse=reponse, outils_appeles=called,
+                      escalade=ticket is not None, ticket=ticket, devis=_quote_from(trace))

@@ -37,6 +37,8 @@ class _Index:
     by_phone: dict[str, list[str]]
     by_siret: dict[str, list[str]]
     calls_by_phone: dict[str, list[str]]
+    ville: dict[str, str]
+    address: dict[str, str]
 
 
 def _index(d: BrevaneData) -> _Index:
@@ -46,21 +48,27 @@ def _index(d: BrevaneData) -> _Index:
     refs: dict[str, ClientRef] = {}
     created: dict[str, object] = {}
     haystack: dict[str, str] = {}
+    ville: dict[str, str] = {}
+    address: dict[str, str] = {}
     for r in d.cli:
         cid = r["id_client"]
         refs[cid] = ClientRef(
             id=cid, site="Paris", nom=r["raison_sociale"], enseigne=r["enseigne_groupe"] or None,
             telephone=r["telephone"] or None, email=r["email"] or None, siret=_siret(r["siret"]) or None)
         created[cid] = day(r["date_creation"])
+        ville[cid] = r["ville"]
         haystack[cid] = _fold(" ".join([r["raison_sociale"], r["enseigne_groupe"], r["ville"],
-                                        r["code_postal"], r["adresse"], _siret(r["siret"])]))
+                                        r["code_postal"], _siret(r["siret"])]))
+        address[cid] = _fold(r["adresse"])
     for r in d.cly:
         cid = r["Code"]
         refs[cid] = ClientRef(
             id=cid, site="Lyon", nom=r["Nom"], enseigne=None,
             telephone=r["Tél"].strip() or None, email=None, siret=_siret(r["Siret"]) or None)
         created[cid] = day(r["Date création"])
-        haystack[cid] = _fold(" ".join([r["Nom"], r["Ville"], r["CP"], r["Adresse 1"], _siret(r["Siret"])]))
+        ville[cid] = r["Ville"]
+        haystack[cid] = _fold(" ".join([r["Nom"], r["Ville"], r["CP"], _siret(r["Siret"])]))
+        address[cid] = _fold(r["Adresse 1"])
     by_phone: dict[str, list[str]] = {}
     by_siret: dict[str, list[str]] = {}
     for cid, ref in refs.items():
@@ -74,7 +82,7 @@ def _index(d: BrevaneData) -> _Index:
         p = normalize_phone(a["numero_appelant"])
         if p and a["client_ref"] in refs and a["client_ref"] not in calls_by_phone.get(p, []):
             calls_by_phone.setdefault(p, []).append(a["client_ref"])
-    idx = _Index(refs, created, haystack, by_phone, by_siret, calls_by_phone)
+    idx = _Index(refs, created, haystack, by_phone, by_siret, calls_by_phone, ville, address)
     d.__dict__["_identity_index"] = idx
     return idx
 
@@ -82,6 +90,10 @@ def _index(d: BrevaneData) -> _Index:
 def get_client(d: BrevaneData, client_id: str) -> ClientRef | None:
     ref = _index(d).refs.get((client_id or "").strip())
     return ref.model_copy() if ref else None
+
+
+def client_city(d: BrevaneData, client_id: str) -> str | None:
+    return _index(d).ville.get(client_id) or None
 
 
 def find_by_phone(d: BrevaneData, phone: str) -> list[ClientRef]:
@@ -104,12 +116,22 @@ def search_clients(d: BrevaneData, query: str, limit: int = 5) -> list[ClientRef
     tokens = q.split()
     if not tokens:
         return []
+    def matches(words: list[str]):
+        if all(any(w.startswith(t) for w in words) for t in tokens):
+            return (-sum(t in words for t in tokens), len(words))
+        return None
+
+    # Nom, enseigne, ville, code postal, SIRET d'abord ; l'adresse seulement si rien ne correspond.
     hits = []
     for cid, hay in idx.haystack.items():
-        words = hay.split()
-        if all(any(w.startswith(t) for w in words) for t in tokens):
-            exact = sum(t in words for t in tokens)
-            hits.append((-exact, len(words), cid))
+        score = matches(hay.split())
+        if score:
+            hits.append((*score, cid))
+    if not hits:
+        for cid, hay in idx.haystack.items():
+            score = matches((hay + " " + idx.address[cid]).split())
+            if score:
+                hits.append((*score, cid))
     hits.sort()
     return [idx.refs[cid].model_copy() for _, _, cid in hits[:limit]]
 
