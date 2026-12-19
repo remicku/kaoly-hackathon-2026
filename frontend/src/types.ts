@@ -98,3 +98,18 @@ export interface Health {
   ok: boolean
   today: string
 }
+
+// Cockpit (B5)
+export interface QueueSummary {
+  file: FileAction
+  nb: number
+  montant_eur: number
+  validation: number
+}
+
+export interface ActionRules {
+  palier: string | null
+  jours_retard: number | null
+  validation_requise: string | null
+  destinataire_prevu: string | null
+}
