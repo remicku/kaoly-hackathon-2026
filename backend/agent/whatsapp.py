@@ -1,4 +1,4 @@
-"""Canal WhatsApp (sandbox Twilio) : le même agent que le chat web, branché sur un webhook signé."""
+"""WhatsApp channel (Twilio sandbox): the same agent as the web chat, behind a signed webhook."""
 import asyncio
 import logging
 import os
@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request, Response
 from twilio.request_validator import RequestValidator
 from twilio.twiml.messaging_response import MessagingResponse
 
-from backend.agent.agent import repondre
+from backend.agent.agent import respond
 from backend.engine.data import get_data
 from backend.engine.identity import find_by_phone, get_client, normalize_phone
 from backend.models import AgentReply, AgentRequest
@@ -15,26 +15,26 @@ from backend.models import AgentReply, AgentRequest
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-WAIT_S = 12.0  # Twilio abandonne un webhook au bout de 15 s : au-delà, on répond en deux temps.
-HOLDING_MSG = "Je regarde votre dossier, je vous réponds dans un instant."
-ERROR_MSG = "Je transmets votre demande à un conseiller, qui revient vers vous rapidement."
+WAIT_S = 12.0  # Twilio gives up on a webhook after 15 s: past this, the answer comes in two steps.
+HOLDING_MSG = "I'm looking at your account, I'll get back to you in a moment."
+ERROR_MSG = "I'm passing your request on to an advisor, who will get back to you shortly."
 _PENDING: set[asyncio.Task] = set()
 
 
 def demo_phone_map() -> dict[str, str]:
-    """DEMO_PHONE_MAP="numero=client_id,numero=client_id" : téléphones de l'équipe -> vrais clients du jeu de données."""
+    """DEMO_PHONE_MAP="number=client_id,number=client_id": the team's phones -> real customers of the dataset."""
     out: dict[str, str] = {}
     for pair in (os.environ.get("DEMO_PHONE_MAP") or "").split(","):
         if "=" in pair:
-            numero, client_id = pair.split("=", 1)
-            phone = normalize_phone(numero)
+            number, client_id = pair.split("=", 1)
+            phone = normalize_phone(number)
             if phone and client_id.strip():
                 out[phone] = client_id.strip()
     return out
 
 
 def _signed_url(request: Request) -> str:
-    """L'URL que Twilio a signée : l'URL publique (derrière le proxy du Space), pas l'URL interne du conteneur."""
+    """The URL Twilio signed: the public URL (behind the proxy), not the container's internal URL."""
     base = (os.environ.get("PUBLIC_URL") or "").rstrip("/")
     if not base:
         proto = request.headers.get("x-forwarded-proto", request.url.scheme)
@@ -50,24 +50,24 @@ def _client_for(phone: str) -> str | None:
     if client_id and get_client(d, client_id):
         return client_id
     found = find_by_phone(d, phone)
-    return found[0].id if len(found) == 1 else None  # numéro partagé ou inconnu : l'agent pose la question
+    return found[0].id if len(found) == 1 else None  # shared or unknown number: the agent asks
 
 
-def _texte(reply: AgentReply) -> str:
+def _reply_text(reply: AgentReply) -> str:
     base = (os.environ.get("PUBLIC_URL") or "").rstrip("/")
-    if reply.devis and base:
-        return f"{reply.reponse}\nVotre devis : {base}/devis/{reply.devis.id}"
-    return reply.reponse
+    if reply.quote and base:
+        return f"{reply.answer}\nYour quote: {base}/quote/{reply.quote.id}"
+    return reply.answer
 
 
-def _twiml(texte: str) -> Response:
+def _twiml(text: str) -> Response:
     resp = MessagingResponse()
-    resp.message(texte)
+    resp.message(text)
     return Response(content=str(resp), media_type="application/xml")
 
 
 async def _send_later(task: asyncio.Task, sender: str) -> None:
-    """Réponse tardive : envoyée par l'outbox (destinataire démo), jamais directement."""
+    """Late answer: sent through the outbox (demo recipient), never directly."""
     try:
         reply = await task
     except Exception:
@@ -78,7 +78,7 @@ async def _send_later(task: asyncio.Task, sender: str) -> None:
     except ImportError:
         log.warning("whatsapp: late reply not sent, outbox not available yet")
         return
-    await send("whatsapp", sender, "Réponse du service client Brévane", _texte(reply))
+    await send("whatsapp", sender, "Reply from Brévane customer service", _reply_text(reply))
 
 
 @router.post("/api/whatsapp")
@@ -88,23 +88,23 @@ async def whatsapp_webhook(request: Request) -> Response:
     token = os.environ.get("TWILIO_AUTH_TOKEN", "")
     signature = request.headers.get("X-Twilio-Signature", "")
     if not token or not signature or not RequestValidator(token).validate(_signed_url(request), params, signature):
-        return Response(status_code=403, content="signature invalide")
+        return Response(status_code=403, content="invalid signature")
 
     sender = params.get("From", "")
     body = params.get("Body", "").strip()
     if not sender or not body:
-        return _twiml("Bonjour, écrivez-nous votre demande en quelques mots.")
+        return _twiml("Hello, tell us what you need in a few words.")
     phone = normalize_phone(sender.removeprefix("whatsapp:"))
-    req = AgentRequest(session_id=sender, message=body, client_id=_client_for(phone), canal="whatsapp",
-                       telephone=phone or None)
+    req = AgentRequest(session_id=sender, message=body, client_id=_client_for(phone), channel="whatsapp",
+                       phone=phone or None)
 
-    task = asyncio.create_task(repondre(req))
+    task = asyncio.create_task(respond(req))
     done, _ = await asyncio.wait({task}, timeout=WAIT_S)
     if task in done:
         if task.exception() is not None:
             log.error("whatsapp: agent error", exc_info=task.exception())
             return _twiml(ERROR_MSG)
-        return _twiml(_texte(task.result()))
+        return _twiml(_reply_text(task.result()))
     follow = asyncio.create_task(_send_later(task, sender))
     _PENDING.add(follow)
     follow.add_done_callback(_PENDING.discard)
@@ -117,12 +117,12 @@ def _mask(phone: str) -> str:
 
 @router.get("/api/demo/whatsapp")
 async def demo_whatsapp() -> dict:
-    """Table de démo affichée dans l'UI : quel téléphone de l'équipe joue quel vrai client (numéros masqués)."""
+    """Demo table shown in the UI: which team phone plays which real customer (numbers masked)."""
     d = get_data()
     rows = []
     for phone, client_id in demo_phone_map().items():
         ref = get_client(d, client_id)
         if ref:
-            rows.append({"numero": _mask(phone), "client_id": ref.id, "client_nom": ref.nom, "site": ref.site})
-    numero = (os.environ.get("TWILIO_WHATSAPP_FROM") or "").removeprefix("whatsapp:") or None
-    return {"numero_whatsapp": numero, "correspondances": rows}
+            rows.append({"number": _mask(phone), "client_id": ref.id, "client_name": ref.name, "site": ref.site})
+    number = (os.environ.get("TWILIO_WHATSAPP_FROM") or "").removeprefix("whatsapp:") or None
+    return {"whatsapp_number": number, "mappings": rows}

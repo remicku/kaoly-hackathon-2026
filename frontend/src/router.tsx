@@ -1,4 +1,4 @@
-// Routeur minimal (pas de dépendance) : / , /client , /bureau. FastAPI renvoie index.html pour ces chemins.
+// Minimal router (no dependency). FastAPI returns index.html for the front's paths.
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react'
 
 export function navigate(to: string) {

@@ -1,9 +1,9 @@
-"""État de l'app gardé entre deux déploiements : rappels, messages envoyés, devis, tickets, file du cockpit, suivis.
+"""App state kept between deployments: call-backs, sent messages, quotes, tickets, cockpit queue, follow-ups.
 
-Actif seulement si STATE_DIR est défini (sur Railway : le volume monté, ex. /state). L'état est écrit en JSON
-(écriture atomique) toutes les SAVE_EVERY_S secondes s'il a changé, et à l'arrêt du serveur ; il est relu au
-démarrage. Les compteurs d'identifiants (RAP-, MSG-, TCK-, DEM-) repartent après le plus grand déjà utilisé.
-Sans STATE_DIR (tests, dev), rien n'est écrit ni lu.
+Active only if STATE_DIR is set (on Railway: the mounted volume, e.g. /state). The state is written as JSON
+(atomic write) every SAVE_EVERY_S seconds if it changed, and when the server stops; it is read again at
+startup. The id counters (RAP-, MSG-, TCK-, REQ-) restart after the largest one already used.
+Without STATE_DIR (tests, dev), nothing is written or read.
 """
 import asyncio
 import itertools
@@ -16,7 +16,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 SAVE_EVERY_S = 5
-FILENAME = "brevane-state.json"
+FILENAME = "app-state.json"
 _LAST: list[str] = [""]
 
 
@@ -32,7 +32,7 @@ def _snapshot() -> dict:
     from backend.engine import followups, quotes, service
 
     return {
-        "rappels": {k: v.model_dump(mode="json") for k, v in callbacks.RAPPELS.items()},
+        "callbacks": {k: v.model_dump(mode="json") for k, v in callbacks.CALLBACKS.items()},
         "outbox": [m.model_dump(mode="json") for m in outbox.OUTBOX],
         "quotes": {k: q.model_dump(mode="json") for k, q in quotes.QUOTES.items()},
         "tickets": tools.TICKETS,
@@ -57,12 +57,12 @@ def load() -> None:
     from backend.agent import callbacks, tools
     from backend.api import cockpit
     from backend.engine import followups, quotes, service
-    from backend.models import OutboxMessage, Quote, Rappel
+    from backend.models import OutboxMessage, Quote, Callback
 
     try:
         s = json.loads(p.read_text(encoding="utf-8"))
-        callbacks.RAPPELS.update({k: Rappel.model_validate(v) for k, v in s.get("rappels", {}).items()})
-        outbox.OUTBOX.extend(outbox.masquer(OutboxMessage.model_validate(m)) for m in s.get("outbox", []))
+        callbacks.CALLBACKS.update({k: Callback.model_validate(v) for k, v in s.get("callbacks", {}).items()})
+        outbox.OUTBOX.extend(outbox.mask(OutboxMessage.model_validate(m)) for m in s.get("outbox", []))
         quotes.QUOTES.update({k: Quote.model_validate(v) for k, v in s.get("quotes", {}).items()})
         tools.TICKETS.update(s.get("tickets", {}))
         service.REQUESTS.update(s.get("requests", {}))
@@ -70,14 +70,14 @@ def load() -> None:
         followups.PAUSED_INVOICES.update({k: date.fromisoformat(v) for k, v in s.get("paused", {}).items()})
         followups.DISPUTED_INVOICES.update(s.get("disputed", []))
         followups.PRIORITY_QUOTES.update({k: date.fromisoformat(v[:10]) for k, v in s.get("priority", {}).items()})
-        callbacks._SEQ = _next_after((r.id for r in callbacks.RAPPELS.values()), "RAP-")
+        callbacks._SEQ = _next_after((r.id for r in callbacks.CALLBACKS.values()), "RAP-")
         outbox._SEQ = _next_after((m.id for m in outbox.OUTBOX), "MSG-")
         tools._TICKET_SEQ = _next_after(tools.TICKETS.keys(), "TCK-")
         service._REQ_SEQ = _next_after(service.REQUESTS.keys(), "-")
-        _LAST[0] = json.dumps(s, sort_keys=True, default=str)  # ce qui est sur le disque : un historique masqué au
-        # chargement (outbox.masquer) est donc réécrit au prochain autosave, sans l'adresse démo
+        _LAST[0] = json.dumps(s, sort_keys=True, default=str)  # what is on disk: a history masked while loading
+        # (outbox.mask) is therefore written again at the next autosave, without the demo address
         log.info("state: loaded %d call-backs, %d messages, %d quotes from %s",
-                 len(callbacks.RAPPELS), len(outbox.OUTBOX), len(quotes.QUOTES), p)
+                 len(callbacks.CALLBACKS), len(outbox.OUTBOX), len(quotes.QUOTES), p)
     except Exception:
         log.exception("state: could not load %s, starting empty", p)
 
@@ -98,7 +98,7 @@ def save(force: bool = False) -> bool:
 
 
 async def autosave() -> None:
-    """Tâche de fond : enregistre l'état dès qu'il change (vérifié toutes les SAVE_EVERY_S secondes)."""
+    """Background task: saves the state as soon as it changes (checked every SAVE_EVERY_S seconds)."""
     while True:
         await asyncio.sleep(SAVE_EVERY_S)
         try:

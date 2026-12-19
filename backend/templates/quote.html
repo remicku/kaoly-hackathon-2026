@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quote ${numero} · Brévane</title>
+<title>Quote ${number} · Brévane</title>
 <style>
   :root { --ink: #1b2326; --muted: #5d6a6e; --line: #e3ded4; --paper: #f5f2ec; --card: #ffffff;
           --accent: #0e5a5c; --accent-ink: #ffffff; --ok: #1f6f43; --ok-bg: #e7f3ec; --warn-bg: #fff4dc; --warn: #7a5300; }
@@ -52,15 +52,15 @@
 <body>
 <main class="sheet">
   <header>
-    <div class="brand">Brévane<small>${agence} branch</small></div>
+    <div class="brand">Brévane<small>${branch} branch</small></div>
     <p class="kicker">${type_label} quote</p>
-    <h1>No. ${numero}</h1>
-    <p class="meta">Issued on ${emis_le} · valid for 30 days, until ${valable_jusquau}</p>
+    <h1>No. ${number}</h1>
+    <p class="meta">Issued on ${issued_on} · valid for 30 days, until ${valid_until}</p>
   </header>
 
   <section class="card client">
     <h2>Customer</h2>
-    <strong>${client_nom}</strong>
+    <strong>${client_name}</strong>
     <span>${client_detail}</span>
   </section>
 
@@ -69,15 +69,15 @@
   <section class="card">
     <h2>Details</h2>
     <ul class="lines">
-${lignes}
+${lines}
     </ul>
   </section>
 
   <section class="card">
     <dl class="totals">
-      <dt>Total excl. VAT</dt><dd class="amount">${total_ht}</dd>
-      <dt>VAT 20%</dt><dd class="amount">${tva}</dd>
-      <dt class="ttc">Total incl. VAT</dt><dd class="amount ttc">${total_ttc}</dd>
+      <dt>Total excl. VAT</dt><dd class="amount">${total_excl_vat}</dd>
+      <dt>VAT 20%</dt><dd class="amount">${vat}</dd>
+      <dt class="ttc">Total incl. VAT</dt><dd class="amount ttc">${total_incl_vat}</dd>
     </dl>
   </section>
 

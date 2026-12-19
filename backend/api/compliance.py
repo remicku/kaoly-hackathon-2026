@@ -1,10 +1,10 @@
-"""Contrôles d'étanchéité à faire et réclamations de garantie constructeur.
+"""Leak checks to do and manufacturer warranty claims.
 
-- Contrôles : équipements soumis (plus de 5 t éq. CO2) jamais contrôlés ou en retard, d'après le parc et les
-  interventions (même règle que l'agent : 12 mois au-delà de 5 t, 6 mois au-delà de 50 t). Hors contrat, le
-  contrôle est facturable (145 € Paris, 135 € Lyon).
-- Garanties : les 84 demandes de `stock/garanties_constructeur.csv`, avec leur ancienneté ; celles en attente
-  sont à relancer chez le fabricant, les refus « hors délai » sont de l'argent perdu.
+- Leak checks: equipment subject to checks (over 5 t CO2 eq.) never checked or overdue, from the fleet file and
+  the visits (same rule as the agent: every 12 months above 5 t, every 6 months above 50 t). Without a contract,
+  the check is billable (€145 in Paris, €135 in Lyon).
+- Warranties: the 84 claims of `stock/garanties_constructeur.csv`, with their age; pending ones must be chased
+  with the manufacturer, refusals for late filing are lost money.
 """
 import csv
 import datetime as D
@@ -20,47 +20,48 @@ from backend.engine.service import leak_check_status
 
 router = APIRouter()
 
-_GAR_STATUT = {"acceptée": "accepted", "en attente": "pending", "refusée": "refused",
-               "refusée (hors délai)": "refused_late"}
+# Claim statuses of the warranty file (French values of the dataset) -> English statuses.
+_WARRANTY_STATUS = {"acceptée": "accepted", "en attente": "pending", "refusée": "refused",
+                    "refusée (hors délai)": "refused_late"}
 
 
 @functools.lru_cache(maxsize=4)
-def _controles(today: D.date) -> list[dict]:
+def _leak_checks(today: D.date) -> list[dict]:
     d = get_data()
     out = []
-    for cid in d.parc_by_client:
-        statuts = [x for x in leak_check_status(d, cid, today) if x["statut"] in ("en_retard", "jamais")]
-        if not statuts:
+    for cid in d.fleet_by_client:
+        due_checks = [x for x in leak_check_status(d, cid, today) if x["status"] in ("overdue", "never")]
+        if not due_checks:
             continue
         client = get_client(d, cid)
         if client is None:
             continue
-        for x in statuts:
-            last = D.date.fromisoformat(x["dernier_controle"]) if x["dernier_controle"] else None
-            due = (last + D.timedelta(days=182 if x["periodicite_mois"] == 6 else 365)) if last else None
-            e = d.eq.get(x["equipement_id"], {})
-            out.append({**x, "client": {"id": client.id, "nom": client.nom, "site": client.site},
-                        "marque": e.get("marque"), "modele": e.get("modele"),
-                        "echeance": due.isoformat() if due else None,
-                        "jours_retard": (today - due).days if due else None})
-    # jamais contrôlés d'abord (risque réglementaire), puis le plus gros retard, puis la plus grosse charge
-    out.sort(key=lambda x: (x["statut"] != "jamais", -(x["jours_retard"] or 0), -(x["teq_co2"] or 0)))
+        for x in due_checks:
+            last = D.date.fromisoformat(x["last_check"]) if x["last_check"] else None
+            due = (last + D.timedelta(days=182 if x["interval_months"] == 6 else 365)) if last else None
+            e = d.eq.get(x["equipment_id"], {})
+            out.append({**x, "client": {"id": client.id, "name": client.name, "site": client.site},
+                        "brand": e.get("marque"), "model": e.get("modele"),
+                        "due_date": due.isoformat() if due else None,
+                        "days_late": (today - due).days if due else None})
+    # never checked first (regulatory risk), then the longest delay, then the largest charge
+    out.sort(key=lambda x: (x["status"] != "never", -(x["days_late"] or 0), -(x["teq_co2"] or 0)))
     return out
 
 
-@router.get("/api/controles")
-def controles(limit: int = 300) -> dict:
-    items = _controles(config.TODAY)
-    hors_contrat = [x for x in items if not x["sous_contrat"]]
-    return {"resume": {"nb": len(items), "jamais": sum(x["statut"] == "jamais" for x in items),
-                       "en_retard": sum(x["statut"] == "en_retard" for x in items),
-                       "sous_contrat": len(items) - len(hors_contrat),
-                       "facturable_eur": sum(x["prix_controle_ht"] for x in hors_contrat)},
+@router.get("/api/leak-checks")
+def leak_checks(limit: int = 300) -> dict:
+    items = _leak_checks(config.TODAY)
+    outside_contract = [x for x in items if not x["under_contract"]]
+    return {"summary": {"count": len(items), "never": sum(x["status"] == "never" for x in items),
+                        "overdue": sum(x["status"] == "overdue" for x in items),
+                        "under_contract": len(items) - len(outside_contract),
+                        "billable_eur": sum(x["check_price_excl_vat"] for x in outside_contract)},
             "items": items[:max(1, min(limit, 2000))]}
 
 
 @functools.cache
-def _garanties_rows() -> list[dict]:
+def _warranty_rows() -> list[dict]:
     with open(DATA_DIR / "stock/garanties_constructeur.csv", encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f))
 
@@ -68,39 +69,39 @@ def _garanties_rows() -> list[dict]:
 @functools.cache
 def _client_of_intervention() -> dict[str, str]:
     d = get_data()
-    out = {r["intervention_id"]: r["client_ref"] for r in d.idf}
-    out.update({r["N° bon"]: r["Code client"] for r in d.ly})
+    out = {r["intervention_id"]: r["client_ref"] for r in d.jobs_paris}
+    out.update({r["N° bon"]: r["Code client"] for r in d.jobs_lyon})
     return out
 
 
-@router.get("/api/garanties")
-def garanties() -> dict:
+@router.get("/api/warranties")
+def warranties() -> dict:
     d, today = get_data(), config.TODAY
     items = []
-    for r in _garanties_rows():
+    for r in _warranty_rows():
         asked = day(r["date_demande"])
         cid = _client_of_intervention().get(r["intervention_id"])
         client = get_client(d, cid) if cid else None
         e = d.eq.get(r["equipement_id"], {})
         items.append({
-            "demande_id": r["demande_id"], "statut": _GAR_STATUT.get(r["statut"], r["statut"]),
-            "fabricant": r["fabricant"], "ref_piece": r["ref_piece"],
-            "piece": d.cat.get(r["ref_piece"], {}).get("libelle") or r["ref_piece"],
-            "date_demande": asked.isoformat() if asked else None,
-            "age_jours": (today - asked).days if asked else None,
-            "montant_reclame_ht": num(r["montant_reclame_ht"]) or 0.0, "avoir_ht": num(r["avoir_ht"]) or 0.0,
-            "intervention_id": r["intervention_id"], "equipement_id": r["equipement_id"] or None,
-            "equipement": " ".join(x for x in (e.get("type"), e.get("marque"), e.get("modele")) if x) or None,
-            "client": {"id": client.id, "nom": client.nom, "site": client.site} if client else None,
+            "claim_id": r["demande_id"], "status": _WARRANTY_STATUS.get(r["statut"], r["statut"]),
+            "manufacturer": r["fabricant"], "part_ref": r["ref_piece"],
+            "part": d.cat.get(r["ref_piece"], {}).get("libelle") or r["ref_piece"],
+            "requested_on": asked.isoformat() if asked else None,
+            "age_days": (today - asked).days if asked else None,
+            "claimed_excl_vat": num(r["montant_reclame_ht"]) or 0.0, "credit_excl_vat": num(r["avoir_ht"]) or 0.0,
+            "intervention_id": r["intervention_id"], "equipment_id": r["equipement_id"] or None,
+            "equipment": " ".join(x for x in (e.get("type"), e.get("marque"), e.get("modele")) if x) or None,
+            "client": {"id": client.id, "name": client.name, "site": client.site} if client else None,
         })
-    ordre = {"pending": 0, "refused_late": 1, "refused": 2, "accepted": 3}
-    items.sort(key=lambda x: (ordre.get(x["statut"], 9), -(x["age_jours"] or 0)))
-    pend = [x for x in items if x["statut"] == "pending"]
-    late = [x for x in items if x["statut"] == "refused_late"]
-    return {"resume": {"nb": len(items), "en_attente": len(pend),
-                       "en_attente_eur": round(sum(x["montant_reclame_ht"] for x in pend), 2),
-                       "age_median_jours": statistics.median([x["age_jours"] for x in pend]) if pend else None,
-                       "refus_hors_delai": len(late),
-                       "perdu_hors_delai_eur": round(sum(x["montant_reclame_ht"] for x in late), 2),
-                       "avoirs_eur": round(sum(x["avoir_ht"] for x in items), 2)},
+    order = {"pending": 0, "refused_late": 1, "refused": 2, "accepted": 3}
+    items.sort(key=lambda x: (order.get(x["status"], 9), -(x["age_days"] or 0)))
+    pending = [x for x in items if x["status"] == "pending"]
+    late = [x for x in items if x["status"] == "refused_late"]
+    return {"summary": {"count": len(items), "pending": len(pending),
+                        "pending_eur": round(sum(x["claimed_excl_vat"] for x in pending), 2),
+                        "median_age_days": statistics.median([x["age_days"] for x in pending]) if pending else None,
+                        "refused_late": len(late),
+                        "lost_late_eur": round(sum(x["claimed_excl_vat"] for x in late), 2),
+                        "credits_eur": round(sum(x["credit_excl_vat"] for x in items), 2)},
             "items": items}

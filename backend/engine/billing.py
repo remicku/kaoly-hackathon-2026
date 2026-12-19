@@ -1,76 +1,76 @@
-"""Factures à émettre : interventions facturables sans facture, avant la limite des 6 semaines.
+"""Invoices to issue: billable visits without an invoice, before the 6-week limit.
 
-Algorithme repris tel quel de `facturation()` dans research/audit_brevane.py :
-- Paris (Sage) : une intervention est facturée si son `intervention_id` figure dans une facture.
-  Seul écart avec l'audit : les lignes en double à l'identique de l'export ne comptent qu'une fois.
-- Lyon (EBP) : un bon est facturé s'il est cité en « Réf. bon », ou s'il est rapproché
-  d'une facture d'intervention sans réf. de bon (même client, facture 0 à 90 j après le
-  passage, montant exact en priorité, puis le plus petit délai).
+Algorithm taken as is from `billing()` in research/audit_brevane.py:
+- Paris (Sage): a visit is invoiced if its `intervention_id` appears on an invoice.
+  Only difference with the audit: rows duplicated identically in the export count once.
+- Lyon (EBP): a job sheet is invoiced if it is quoted in "Réf. bon", or if it can be matched
+  to a service invoice without a job sheet reference (same customer, invoice 0 to 90 days after the
+  visit, exact amount first, then the shortest delay).
 """
 import collections as C
 import datetime as D
 
-from backend.engine.data import (BrevaneData, day, expected_idf, expected_ly, idf_formule,
-                                 labor, ly_formule, minutes, num, parts_value)
+from backend.engine.data import (BrevaneData, day, expected_paris, expected_lyon, paris_plan,
+                                 labor, lyon_plan, minutes, num, parts_value)
 from backend.engine.identity import get_client
 from backend.models import Action, ClientRef
 
-DELAI = D.timedelta(days=42)   # limite des 6 semaines
+BILLING_DEADLINE = D.timedelta(days=42)   # the 6-week limit
 
 _KIND = {"DEP": "depannage", "RETOUR": "revisite", "CTRL": "controle_etancheite", "ABSENT": "absent"}
-_TITRE = {"depannage": "breakdown call", "revisite": "return visit",
+_TITLE = {"depannage": "breakdown call", "revisite": "return visit",
           "controle_etancheite": "leak check", "absent": "call-out (customer absent)"}
 
-# (taux horaire, déplacement, forfait contrôle, forfait client absent) par site
-_GRILLE = {"Paris": (92, 79, 145, 79), "Lyon": (86, 69, 135, 69)}
+# (hourly rate, call-out, leak check flat fee, customer-absent flat fee) per site
+_RATES = {"Paris": (92, 79, 145, 79), "Lyon": (86, 69, 135, 69)}
 
 
 def _eur(x: float) -> str:
     return f"€{x:,.2f}"
 
 
-def _raison(site: str, kind: str, formule: str | None, mins: int, parts: float, montant: float) -> str:
-    """Explique le montant attendu par la formule appliquée (mêmes règles que expected_idf/ly)."""
-    rate, travel, ctrl, absent = _GRILLE[site]
+def _reason(site: str, kind: str, plan: str | None, mins: int, parts: float, amount: float) -> str:
+    """Explains the expected amount by the plan applied (same rules as expected_paris/lyon)."""
+    rate, travel, ctrl, absent = _RATES[site]
     k = _KIND.get(kind, kind)
     main = f"labour {_eur(labor(mins, rate))} ({mins} min on site, per half hour started, 1 h minimum)"
-    pieces = f" + parts {_eur(parts)}" if parts else ""
+    parts_note = f" + parts {_eur(parts)}" if parts else ""
     if k == "controle_etancheite":
         detail = f"leak check flat fee {_eur(ctrl)}"
     elif k == "absent":
         detail = f"call-out fee, customer absent {_eur(absent)}"
-    elif formule is None:
-        detail = (f"call-out {_eur(travel)} + " if k == "depannage" else "") + main + pieces
-    elif formule == "Essentiel" and k == "depannage":
-        detail = f"call-out included, {main}{pieces}"
+    elif plan is None:
+        detail = (f"call-out {_eur(travel)} + " if k == "depannage" else "") + main + parts_note
+    elif plan == "Essentiel" and k == "depannage":
+        detail = f"call-out included, {main}{parts_note}"
     else:
         detail = f"parts only ({_eur(parts)})"
-    prefix = f"{formule} plan" if formule else "No contract (no valid contract on the visit date)"
-    return f"{prefix}: {detail}. Expected amount {_eur(montant)} excl. VAT."
+    prefix = f"{plan} plan" if plan else "No contract (no valid contract on the visit date)"
+    return f"{prefix}: {detail}. Expected amount {_eur(amount)} excl. VAT."
 
 
 def billing_actions(d: BrevaneData, today: D.date) -> list[Action]:
-    """Interventions facturables sans facture et de moins de 42 jours, la plus urgente en tête."""
-    cut = today - DELAI
+    """Billable visits without an invoice and less than 42 days old, most urgent first."""
+    cut = today - BILLING_DEADLINE
     out: list[Action] = []
 
-    # --- Paris (Sage, par intervention_id). L'export contient des lignes en double à l'identique :
-    # une intervention ne donne qu'une facture, donc une seule action.
+    # --- Paris (Sage, by intervention_id). The export has rows duplicated identically:
+    # a visit gives one invoice, so a single action.
     seen: set[str] = set()
-    for r in d.idf:
+    for r in d.jobs_paris:
         kind = r["type"] if r["statut"] == "terminee" else (
             "absent" if r["statut"] == "client_absent" and r["type"] == "depannage" else None)
         if kind not in ("depannage", "revisite", "controle_etancheite", "absent"):
             continue
         when = day(r["debut_intervention"])
         iid = r["intervention_id"]
-        if when is None or iid in seen or iid in d.fi_by_int or not (cut < when <= today):
+        if when is None or iid in seen or iid in d.paris_invoice_by_job or not (cut < when <= today):
             continue
         seen.add(iid)
-        f = idf_formule(d, r, when)
+        f = paris_plan(d, r, when)
         mins = int(r["duree_sur_site_min"] or 0)
         parts = parts_value(d, iid)
-        exp = expected_idf(kind, f, mins, parts)
+        exp = expected_paris(kind, f, mins, parts)
         if exp <= 0.5:
             continue
         client = get_client(d, r["client_ref"])
@@ -78,9 +78,9 @@ def billing_actions(d: BrevaneData, today: D.date) -> list[Action]:
             continue
         out.append(_action(iid, "Paris", client, kind, when, f, mins, parts, exp))
 
-    # --- Lyon (EBP, par N° bon, après rapprochement des factures sans réf. de bon)
+    # --- Lyon (EBP, by job sheet number, after matching invoices without a job sheet reference)
     need = []
-    for r in d.ly:
+    for r in d.jobs_lyon:
         when = day(r["Date interv"])
         b = r["N° bon"]
         m = minutes(r["Durée"]) or 0
@@ -93,14 +93,14 @@ def billing_actions(d: BrevaneData, today: D.date) -> list[Action]:
             kind = "ABSENT"
         if not kind or when is None:
             continue
-        f, _src = ly_formule(d, r, when)
+        f, _src = lyon_plan(d, r, when)
         parts = parts_value(d, b)
-        exp = expected_ly(kind, f, m, parts)
+        exp = expected_lyon(kind, f, m, parts)
         if exp > 0.5:
             need.append((b, r["Code client"], when, exp, kind, f, m, parts))
-    missing = [x for x in need if x[0] not in d.fl_by_bon]
+    missing = [x for x in need if x[0] not in d.lyon_invoice_by_job_sheet]
     unlinked = C.defaultdict(list)
-    for i in d.fl:
+    for i in d.invoices_lyon:
         if i["Nature"] == "INTERVENTION" and not i["Réf. bon"]:
             unlinked[i["Code client"]].append((day(i["Date"]), num(i["Total HT"])))
     by_client = C.defaultdict(list)
@@ -128,21 +128,21 @@ def billing_actions(d: BrevaneData, today: D.date) -> list[Action]:
             continue
         out.append(_action(b, "Lyon", client, kind, when, f, m, parts, exp))
 
-    out.sort(key=lambda a: (a.echeance, a.id))
+    out.sort(key=lambda a: (a.due_date, a.id))
     return out
 
 
-def _action(ref: str, site: str, client: ClientRef, kind: str, when: D.date, formule: str | None,
-            mins: int, parts: float, montant: float) -> Action:
-    preuve = ("No Sage invoice for this visit." if site == "Paris" else
+def _action(ref: str, site: str, client: ClientRef, kind: str, when: D.date, plan: str | None,
+            mins: int, parts: float, amount: float) -> Action:
+    evidence = ("No Sage invoice for this visit." if site == "Paris" else
               "No EBP invoice linked to this job sheet, nor matchable by customer and date.")
     return Action(
-        id=f"fac-{ref}",
-        file="factures",
+        id=f"invoice-{ref}",
+        queue="invoices",
         client=client,
-        titre=f"Invoice the {_TITRE[_KIND.get(kind, kind)]} of {when:%b %-d, %Y} ({ref})",
-        montant_eur=round(montant, 2),
-        echeance=when + DELAI,
+        title=f"Invoice the {_TITLE[_KIND.get(kind, kind)]} of {when:%b %-d, %Y} ({ref})",
+        amount_eur=round(amount, 2),
+        due_date=when + BILLING_DEADLINE,
         sources={"intervention": ref},
-        raison=f"{_raison(site, kind, formule, mins, parts, montant)} {preuve}",
+        reason=f"{_reason(site, kind, plan, mins, parts, amount)} {evidence}",
     )

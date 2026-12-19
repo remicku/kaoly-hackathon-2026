@@ -1,4 +1,8 @@
-"""Outils de service client : suivi d'intervention, couverture contrat, compte, fluides, demandes."""
+"""Customer service tools: visit tracking, contract coverage, account, leak checks, service requests.
+
+Row keys such as r["statut"] or r["Code client"] are the CSV columns of the dataset; every dictionary returned
+here uses English keys.
+"""
 import csv
 import datetime as D
 import itertools
@@ -9,17 +13,16 @@ from backend.engine.identity import get_client
 from backend.models import Coverage
 
 SLA_H = {"Premium": 4, "Confort": 24, "Essentiel": 48}
-INCLUS = {
-    "Essentiel": ["déplacement en dépannage", "1 visite préventive par an", "contrôle d'étanchéité"],
-    "Confort": ["déplacement en dépannage", "main d'œuvre en dépannage", "2 visites préventives par an",
-                "contrôle d'étanchéité"],
-    "Premium": ["déplacement en dépannage", "main d'œuvre en dépannage", "pièces en dépannage",
-                "2 visites préventives par an", "contrôle d'étanchéité", "portail client"],
+INCLUDED = {
+    "Essentiel": ["call-out on breakdowns", "1 preventive visit a year", "leak check"],
+    "Confort": ["call-out on breakdowns", "labour on breakdowns", "2 preventive visits a year", "leak check"],
+    "Premium": ["call-out on breakdowns", "labour on breakdowns", "parts on breakdowns",
+                "2 preventive visits a year", "leak check", "customer portal"],
 }
 GWP = {"R404A": 3922, "R134a": 1430, "R452A": 2140, "R449A": 1397, "R290": 3, "R744": 1}
-TARIF = {
-    "Paris": {"deplacement": 79, "horaire": 92, "controle": 145},
-    "Lyon": {"deplacement": 69, "horaire": 86, "controle": 135},
+RATES = {
+    "Paris": {"call_out": 79, "hourly": 92, "leak_check": 145},
+    "Lyon": {"call_out": 69, "hourly": 86, "leak_check": 135},
 }
 REQUESTS: dict[str, dict] = {}
 _REQ_SEQ = itertools.count(1)
@@ -36,11 +39,11 @@ def _technicians() -> dict[str, str]:
 _TECH: dict[str, str] | None = None
 
 
-def _tech_name(matricule: str) -> str | None:
+def _tech_name(staff_id: str) -> str | None:
     global _TECH
     if _TECH is None:
         _TECH = _technicians()
-    return _TECH.get(matricule)
+    return _TECH.get(staff_id)
 
 
 def _site(d: BrevaneData, client_id: str) -> str:
@@ -48,34 +51,34 @@ def _site(d: BrevaneData, client_id: str) -> str:
     return c.site if c else ("Lyon" if client_id.startswith("411LY") else "Paris")
 
 
-# ---------------------------------------------------------------- suivi
+# ---------------------------------------------------------------- visit tracking
 def intervention_status(d: BrevaneData, client_id: str, today: D.date) -> list[dict]:
-    """Interventions planifiées du client à partir de `today` (et celles en cours / en attente de pièce)."""
+    """The customer's planned visits from `today` on (and those in progress / waiting for a part)."""
     out = []
-    for r in d.planif_by_client.get(client_id, []):
+    for r in d.planned_by_client.get(client_id, []):
         when = day(r["date_prevue"])
         if when is None or (when < today and r["statut"] not in ("en_cours", "en_attente_piece")):
             continue
         out.append({
-            "planif_id": r["planif_id"], "date": when.isoformat(), "creneau": r["creneau_prevu"],
-            "type": r["type"], "priorite": r["priorite"], "statut": r["statut"],
-            "piece_attendue": r["piece_attendue"] or None,
-            "piece_libelle": d.cat.get(r["piece_attendue"], {}).get("libelle") if r["piece_attendue"] else None,
-            "technicien": r["technicien"], "technicien_prenom": _tech_name(r["technicien"]),
-            "equipement_id": r["equipement_id"] or None, "note": r["notes_dispatch"],
+            "visit_id": r["planif_id"], "date": when.isoformat(), "slot": r["creneau_prevu"],
+            "type": r["type"], "priority": r["priorite"], "status": r["statut"],
+            "expected_part": r["piece_attendue"] or None,
+            "part_label": d.cat.get(r["piece_attendue"], {}).get("libelle") if r["piece_attendue"] else None,
+            "technician": r["technicien"], "technician_first_name": _tech_name(r["technicien"]),
+            "equipment_id": r["equipement_id"] or None, "note": r["notes_dispatch"],
         })
-    return sorted(out, key=lambda x: (x["date"], x["creneau"]))
+    return sorted(out, key=lambda x: (x["date"], x["slot"]))
 
 
-# ---------------------------------------------------------------- contrat
-def _equipment_of(d: BrevaneData, client_id: str, equipement_id: str | None) -> dict | None:
-    e = d.eq.get(equipement_id or "")
+# ---------------------------------------------------------------- contract
+def _equipment_of(d: BrevaneData, client_id: str, equipment_id: str | None) -> dict | None:
+    e = d.eq.get(equipment_id or "")
     return e if e and e["client_ref"] == client_id else None
 
 
-def coverage(d: BrevaneData, client_id: str, equipement_id: str | None, today: D.date) -> Coverage:
-    """Périmètre réel : le contrat couvre seulement les équipements rattachés dans le parc."""
-    e = _equipment_of(d, client_id, equipement_id)
+def coverage(d: BrevaneData, client_id: str, equipment_id: str | None, today: D.date) -> Coverage:
+    """Actual scope: a contract only covers the equipment attached to it in the fleet file."""
+    e = _equipment_of(d, client_id, equipment_id)
     if e is not None:
         c = valid_contract(d, e["contrat_id"], today) if e["contrat_id"] else None
         eq_id = e["equipement_id"]
@@ -83,58 +86,59 @@ def coverage(d: BrevaneData, client_id: str, equipement_id: str | None, today: D
         c = client_contract(d, client_id, today)
         eq_id = None
     if not c:
-        return Coverage(equipement_id=eq_id, contrat_id=None, formule=None, delai_garanti_h=None, inclus=[])
-    inclus = list(INCLUS[c["formule"]])
+        return Coverage(equipment_id=eq_id, contract_id=None, plan=None, guaranteed_response_h=None, included=[])
+    included = list(INCLUDED[c["formule"]])
     if eq_id is None:
-        covered = [x["equipement_id"] for x in d.parc_by_client.get(client_id, []) if x["contrat_id"] == c["contrat_id"]]
-        inclus.append("équipements couverts : " + (", ".join(covered) if covered else "aucun rattaché au parc"))
-    return Coverage(equipement_id=eq_id, contrat_id=c["contrat_id"], formule=c["formule"],
-                    delai_garanti_h=SLA_H[c["formule"]], inclus=inclus)
+        covered = [x["equipement_id"] for x in d.fleet_by_client.get(client_id, []) if x["contrat_id"] == c["contrat_id"]]
+        included.append("equipment covered: " + (", ".join(covered) if covered else "none attached in the fleet file"))
+    return Coverage(equipment_id=eq_id, contract_id=c["contrat_id"], plan=c["formule"],
+                    guaranteed_response_h=SLA_H[c["formule"]], included=included)
 
 
 def equipments(d: BrevaneData, client_id: str) -> list[dict]:
     return [{
-        "equipement_id": e["equipement_id"], "type": e["type"], "marque": e["marque"], "modele": e["modele"],
-        "mise_en_service": e["date_mise_en_service"], "contrat_id": e["contrat_id"] or None,
-        "localisation": e["localisation"],
-    } for e in d.parc_by_client.get(client_id, [])]
+        "equipment_id": e["equipement_id"], "type": e["type"], "brand": e["marque"], "model": e["modele"],
+        "in_service_since": e["date_mise_en_service"], "contract_id": e["contrat_id"] or None,
+        "location": e["localisation"],
+    } for e in d.fleet_by_client.get(client_id, [])]
 
 
-# ---------------------------------------------------------------- compte
+# ---------------------------------------------------------------- account
 def account_status(d: BrevaneData, client_id: str, today: D.date) -> dict:
-    factures = []
-    for r in d.fi:
+    invoices = []
+    for r in d.invoices_paris:
         if r["client_ref"] == client_id and not r["date_reglement"]:
             due = day(r["date_echeance"])
-            factures.append({"numero": r["numero"], "date": r["date_facture"], "echeance": due.isoformat() if due else None,
-                             "ttc": float(r["montant_ttc"]), "jours_retard": max(0, (today - due).days) if due else 0,
-                             "relances": int(r["nb_relances"] or 0), "nature": r["nature"]})
-    for r in d.fl:
+            invoices.append({"number": r["numero"], "date": r["date_facture"], "due_date": due.isoformat() if due else None,
+                             "incl_vat": float(r["montant_ttc"]), "days_late": max(0, (today - due).days) if due else 0,
+                             "reminders": int(r["nb_relances"] or 0), "nature": r["nature"]})
+    for r in d.invoices_lyon:
         if r["Code client"] == client_id and not r["Réglée le"]:
             due = day(r["Echéance"]); inv = day(r["Date"])
-            factures.append({"numero": r["N° pièce"], "date": inv.isoformat() if inv else r["Date"],
-                             "echeance": due.isoformat() if due else None, "ttc": num(r["Total TTC"]) or 0.0,
-                             "jours_retard": max(0, (today - due).days) if due else 0,
-                             "relances": int(r["Relances"] or 0), "nature": r["Nature"].lower()})
-    factures.sort(key=lambda x: x["date"])
-    devis = sorted(({"devis_id": r["devis_id"], "objet": r["objet"], "montant_ht": float(r["montant_ht"]),
-                     "statut": r["statut"], "date_demande": r["date_demande"], "date_envoi": r["date_envoi"] or None}
-                    for r in d.devis if r["client_ref"] == client_id), key=lambda x: x["date_demande"], reverse=True)
-    return {"factures_ouvertes": factures, "total_du": round(sum(f["ttc"] for f in factures), 2), "devis": devis}
+            invoices.append({"number": r["N° pièce"], "date": inv.isoformat() if inv else r["Date"],
+                             "due_date": due.isoformat() if due else None, "incl_vat": num(r["Total TTC"]) or 0.0,
+                             "days_late": max(0, (today - due).days) if due else 0,
+                             "reminders": int(r["Relances"] or 0), "nature": r["Nature"].lower()})
+    invoices.sort(key=lambda x: x["date"])
+    quote_list = sorted(({"quote_id": r["devis_id"], "subject": r["objet"], "amount_excl_vat": float(r["montant_ht"]),
+                          "status": r["statut"], "requested_on": r["date_demande"], "sent_on": r["date_envoi"] or None}
+                         for r in d.quote_rows if r["client_ref"] == client_id),
+                        key=lambda x: x["requested_on"], reverse=True)
+    return {"open_invoices": invoices, "total_due": round(sum(f["incl_vat"] for f in invoices), 2), "quotes": quote_list}
 
 
-# ---------------------------------------------------------------- fluides
+# ---------------------------------------------------------------- leak checks
 def _last_checks(d: BrevaneData) -> dict[str, D.date]:
     last = d.__dict__.get("_last_leak_checks")
     if last is not None:
         return last
     last = {}
-    for r in d.idf:
+    for r in d.jobs_paris:
         if r["type"] == "controle_etancheite" and r["statut"] == "terminee" and r["equipement_id"]:
             x = day(r["debut_intervention"])
             if x and x > last.get(r["equipement_id"], D.date.min):
                 last[r["equipement_id"]] = x
-    for r in d.ly:
+    for r in d.jobs_lyon:
         if r["Type"] == "CTRL FLUIDE" and r["Etat"] == "TERMINEE" and r["Matériel"].startswith("EQ-"):
             x = day(r["Date interv"])
             if x and x > last.get(r["Matériel"], D.date.min):
@@ -146,7 +150,7 @@ def _last_checks(d: BrevaneData) -> dict[str, D.date]:
 def leak_check_status(d: BrevaneData, client_id: str, today: D.date) -> list[dict]:
     last_done = _last_checks(d)
     out = []
-    for e in d.parc_by_client.get(client_id, []):
+    for e in d.fleet_by_client.get(client_id, []):
         if e["fluide"] not in GWP:
             continue
         site = "Lyon" if e["agence"] == "Vénissieux" else "Paris"
@@ -156,27 +160,27 @@ def leak_check_status(d: BrevaneData, client_id: str, today: D.date) -> list[dic
         dates = [x for x in (day(e["dernier_controle_etancheite"]), last_done.get(e["equipement_id"])) if x]
         last = max(dates) if dates else None
         if teq is None:
-            periode, statut = None, "charge_inconnue"
+            interval_months, status = None, "charge_unknown"
         elif teq <= 5:
-            periode, statut = None, "non_soumis"
+            interval_months, status = None, "not_required"
         else:
-            periode = 6 if teq > 50 else 12
+            interval_months = 6 if teq > 50 else 12
             if last is None:
-                statut = "jamais"
+                status = "never"
             else:
-                statut = "en_retard" if (today - last).days > (182 if periode == 6 else 365) else "a_jour"
+                status = "overdue" if (today - last).days > (182 if interval_months == 6 else 365) else "up_to_date"
         out.append({
-            "equipement_id": e["equipement_id"], "type": e["type"], "fluide": e["fluide"], "charge_kg": kg,
-            "teq_co2": round(teq, 2) if teq is not None else None, "periodicite_mois": periode,
-            "dernier_controle": last.isoformat() if last else None, "statut": statut, "sous_contrat": covered,
-            "prix_controle_ht": 0 if covered else TARIF[site]["controle"],
+            "equipment_id": e["equipement_id"], "type": e["type"], "refrigerant": e["fluide"], "charge_kg": kg,
+            "teq_co2": round(teq, 2) if teq is not None else None, "interval_months": interval_months,
+            "last_check": last.isoformat() if last else None, "status": status, "under_contract": covered,
+            "check_price_excl_vat": 0 if covered else RATES[site]["leak_check"],
         })
     return out
 
 
-# ---------------------------------------------------------------- demandes
+# ---------------------------------------------------------------- service requests
 def add_business_hours(start: D.datetime, hours: float) -> D.datetime:
-    """Ajoute des heures ouvrées (lun-ven, 8h-18h)."""
+    """Adds working hours (Mon-Fri, 8 a.m. to 6 p.m.)."""
     t = start
     left = hours * 3600
     while left > 0:
@@ -193,108 +197,110 @@ def add_business_hours(start: D.datetime, hours: float) -> D.datetime:
     return t
 
 
-def create_request(d: BrevaneData, client_id: str, equipement_id: str, symptome: str, urgent: bool,
+def create_request(d: BrevaneData, client_id: str, equipment_id: str, symptom: str, urgent: bool,
                    today: D.date, now: D.datetime | None = None) -> dict:
     site = _site(d, client_id)
-    tarif = TARIF[site]
-    e = _equipment_of(d, client_id, equipement_id)
+    rates = RATES[site]
+    e = _equipment_of(d, client_id, equipment_id)
     cov = coverage(d, client_id, e["equipement_id"], today) if e else None
-    formule = cov.formule if cov else None
-    priorite = "P1" if urgent else "P2"
-    hors_contrat = f"{tarif['deplacement']} € de déplacement + {tarif['horaire']} €/h de main d'œuvre (par demi-heure entamée, 1 h minimum), pièces au tarif catalogue"
-    if formule == "Premium":
-        prix = "inclus dans votre contrat Premium"
-    elif formule == "Confort":
-        prix = "inclus dans votre contrat Confort (déplacement et main d'œuvre) ; pièces au tarif catalogue"
-    elif formule == "Essentiel":
-        prix = f"déplacement inclus dans votre contrat Essentiel ; main d'œuvre {tarif['horaire']} €/h et pièces au tarif catalogue"
+    plan = cov.plan if cov else None
+    priority = "P1" if urgent else "P2"
+    outside_contract = (f"€{rates['call_out']} call-out + €{rates['hourly']} an hour of labour (per half hour started, "
+                        "1 h minimum), parts at catalogue price")
+    if plan == "Premium":
+        price = "included in your Premium contract"
+    elif plan == "Confort":
+        price = "included in your Confort contract (call-out and labour); parts at catalogue price"
+    elif plan == "Essentiel":
+        price = (f"call-out included in your Essentiel contract; labour €{rates['hourly']} an hour and parts at "
+                 "catalogue price")
     else:
-        prix = hors_contrat
+        price = outside_contract
         if e is None and client_contract(d, client_id, today):
-            prix += " (à confirmer : précisez l'équipement, il est peut-être couvert par votre contrat)"
-    echeance = None
-    if formule:
-        delai = SLA_H[formule] if (formule != "Premium" or urgent) else SLA_H["Confort"]
+            price += " (to be confirmed: name the equipment, it may be covered by your contract)"
+    due_date = None
+    if plan:
+        guaranteed_hours = SLA_H[plan] if (plan != "Premium" or urgent) else SLA_H["Confort"]
         start = now or D.datetime.combine(today, D.datetime.now().time()).replace(second=0, microsecond=0)
-        echeance = add_business_hours(start, delai)
-    demande_id = f"DEM-{today:%Y%m%d}-{next(_REQ_SEQ):04d}"
-    REQUESTS[demande_id] = {
-        "demande_id": demande_id, "client_id": client_id, "equipement_id": e["equipement_id"] if e else None,
-        "symptome": symptome, "priorite": priorite, "formule": formule,
-        "echeance_contractuelle": echeance, "prix_annonce": prix, "site": site,
+        due_date = add_business_hours(start, guaranteed_hours)
+    request_id = f"REQ-{today:%Y%m%d}-{next(_REQ_SEQ):04d}"
+    REQUESTS[request_id] = {
+        "request_id": request_id, "client_id": client_id, "equipment_id": e["equipement_id"] if e else None,
+        "symptom": symptom, "priority": priority, "plan": plan,
+        "contractual_deadline": due_date, "quoted_price": price, "site": site,
     }
-    return {"demande_id": demande_id, "priorite": priorite, "echeance_contractuelle": echeance, "prix_annonce": prix}
+    return {"request_id": request_id, "priority": priority, "contractual_deadline": due_date, "quoted_price": price}
 
 
-# ---------------------------------------------------------------- factures
-def find_invoice(d: BrevaneData, numero: str) -> dict | None:
-    """Facture Sage (Paris) ou EBP (Lyon), au même format."""
-    numero = (numero or "").strip().upper()
-    fi = d.__dict__.get("_fi_by_num")
-    if fi is None:
-        fi = d.__dict__["_fi_by_num"] = {r["numero"].upper(): r for r in d.fi}
-        d.__dict__["_fl_by_num"] = {r["N° pièce"].upper(): r for r in d.fl}
-    r = fi.get(numero)
+# ---------------------------------------------------------------- invoices
+def find_invoice(d: BrevaneData, number: str) -> dict | None:
+    """Sage (Paris) or EBP (Lyon) invoice, in one format."""
+    number = (number or "").strip().upper()
+    paris_by_number = d.__dict__.get("_paris_invoice_by_number")
+    if paris_by_number is None:
+        paris_by_number = d.__dict__["_paris_invoice_by_number"] = {r["numero"].upper(): r for r in d.invoices_paris}
+        d.__dict__["_lyon_invoice_by_number"] = {r["N° pièce"].upper(): r for r in d.invoices_lyon}
+    r = paris_by_number.get(number)
     if r:
-        return {"numero": r["numero"], "site": "Paris", "client_id": r["client_ref"], "date": r["date_facture"],
-                "echeance": r["date_echeance"], "nature": r["nature"], "ht": float(r["montant_ht"]),
-                "ttc": float(r["montant_ttc"]), "reglee_le": r["date_reglement"] or None,
-                "relances": int(r["nb_relances"] or 0), "intervention": r["intervention_id"] or None,
-                "contrat_id": r["contrat_id"] or None}
-    r = d.__dict__["_fl_by_num"].get(numero)
+        return {"number": r["numero"], "site": "Paris", "client_id": r["client_ref"], "date": r["date_facture"],
+                "due_date": r["date_echeance"], "nature": r["nature"], "excl_vat": float(r["montant_ht"]),
+                "incl_vat": float(r["montant_ttc"]), "paid_on": r["date_reglement"] or None,
+                "reminders": int(r["nb_relances"] or 0), "intervention": r["intervention_id"] or None,
+                "contract_id": r["contrat_id"] or None}
+    r = d.__dict__["_lyon_invoice_by_number"].get(number)
     if r:
         inv, due, paid = day(r["Date"]), day(r["Echéance"]), day(r["Réglée le"])
-        return {"numero": r["N° pièce"], "site": "Lyon", "client_id": r["Code client"],
-                "date": inv.isoformat() if inv else r["Date"], "echeance": due.isoformat() if due else r["Echéance"],
-                "nature": r["Nature"].lower(), "ht": num(r["Total HT"]) or 0.0, "ttc": num(r["Total TTC"]) or 0.0,
-                "reglee_le": paid.isoformat() if paid else None, "relances": int(r["Relances"] or 0),
-                "intervention": r["Réf. bon"] or None, "contrat_id": None}
+        return {"number": r["N° pièce"], "site": "Lyon", "client_id": r["Code client"],
+                "date": inv.isoformat() if inv else r["Date"], "due_date": due.isoformat() if due else r["Echéance"],
+                "nature": r["Nature"].lower(), "excl_vat": num(r["Total HT"]) or 0.0, "incl_vat": num(r["Total TTC"]) or 0.0,
+                "paid_on": paid.isoformat() if paid else None, "reminders": int(r["Relances"] or 0),
+                "intervention": r["Réf. bon"] or None, "contract_id": None}
     return None
 
 
 def invoice_diagnostic(d: BrevaneData, inv: dict) -> dict:
-    """Recalcule ce que la facture d'intervention aurait dû être selon le contrat de l'équipement (parc)."""
-    from backend.engine.data import expected_idf, expected_ly, idf_formule, ly_formule, minutes, parts_value
+    """Recomputes what a service invoice should have been under the equipment's contract (fleet file)."""
+    from backend.engine.data import expected_paris, expected_lyon, paris_plan, lyon_plan, minutes, parts_value
 
-    out = {"numero": inv["numero"], "montant_facture_ht": inv["ht"], "intervention": inv["intervention"],
-           "equipement_id": None, "formule": None, "contrat_id": None, "montant_attendu_ht": None,
-           "ecart_ht": None, "conclusion": ""}
+    out = {"number": inv["number"], "invoiced_excl_vat": inv["excl_vat"], "intervention": inv["intervention"],
+           "equipment_id": None, "plan": None, "contract_id": None, "expected_excl_vat": None,
+           "difference_excl_vat": None, "conclusion": ""}
     iid = inv["intervention"]
     if inv["nature"] != "intervention" or not iid:
-        out["conclusion"] = "facture sans intervention liée : vérification manuelle par la comptabilité"
+        out["conclusion"] = "invoice not linked to a visit: manual check by accounting"
         return out
     if inv["site"] == "Paris":
-        r = next((x for x in d.idf if x["intervention_id"] == iid), None)
+        r = next((x for x in d.jobs_paris if x["intervention_id"] == iid), None)
         if r is None:
-            out["conclusion"] = "intervention introuvable"
+            out["conclusion"] = "visit not found"
             return out
         when = day(r["debut_intervention"]) or day(inv["date"])
-        formule = idf_formule(d, r, when)
+        plan = paris_plan(d, r, when)
         kind = r["type"] if r["statut"] == "terminee" else (
             "absent" if r["statut"] == "client_absent" and r["type"] == "depannage" else r["type"])
-        expected = expected_idf(kind, formule, int(r["duree_sur_site_min"] or 0), parts_value(d, iid))
+        expected = expected_paris(kind, plan, int(r["duree_sur_site_min"] or 0), parts_value(d, iid))
         eq = r["equipement_id"] or None
     else:
-        r = next((x for x in d.ly if x["N° bon"] == iid), None)
+        r = next((x for x in d.jobs_lyon if x["N° bon"] == iid), None)
         if r is None:
-            out["conclusion"] = "bon d'intervention introuvable"
+            out["conclusion"] = "job sheet not found"
             return out
         when = day(r["Date interv"]) or day(inv["date"])
-        formule, _src = ly_formule(d, r, when)
+        plan, _src = lyon_plan(d, r, when)
         kind = {"DEP": "DEP", "RETOUR": "RETOUR", "CTRL FLUIDE": "CTRL"}.get(r["Type"], r["Type"])
         if r["Etat"] == "CLIENT ABSENT" and r["Type"] == "DEP":
             kind = "ABSENT"
-        expected = expected_ly(kind, formule, minutes(r["Durée"]) or 0, parts_value(d, iid))
+        expected = expected_lyon(kind, plan, minutes(r["Durée"]) or 0, parts_value(d, iid))
         eq = r["Matériel"] if r["Matériel"].startswith("EQ-") else None
     e = d.eq.get(eq or "")
-    contrat = valid_contract(d, e["contrat_id"], when) if e and e["contrat_id"] else client_contract(d, inv["client_id"], when)
-    out.update(equipement_id=eq, formule=formule, contrat_id=contrat["contrat_id"] if contrat and formule else None,
-               montant_attendu_ht=round(expected, 2), ecart_ht=round(inv["ht"] - expected, 2))
-    if formule is None:
-        out["conclusion"] = "équipement non couvert par un contrat à la date de l'intervention : tarif hors contrat"
-    elif out["ecart_ht"] > 1:
-        out["conclusion"] = (f"équipement couvert par le contrat {formule} : la facture dépasse le montant prévu "
-                             f"par le contrat ; à corriger par la comptabilité")
+    contract = valid_contract(d, e["contrat_id"], when) if e and e["contrat_id"] else client_contract(d, inv["client_id"], when)
+    out.update(equipment_id=eq, plan=plan, contract_id=contract["contrat_id"] if contract and plan else None,
+               expected_excl_vat=round(expected, 2), difference_excl_vat=round(inv["excl_vat"] - expected, 2))
+    if plan is None:
+        out["conclusion"] = "equipment not covered by a contract on the visit date: rates without contract"
+    elif out["difference_excl_vat"] > 1:
+        out["conclusion"] = (f"equipment covered by the {plan} contract: the invoice exceeds the amount the "
+                             "contract provides for; to be corrected by accounting")
     else:
-        out["conclusion"] = f"facture conforme au contrat {formule}"
+        out["conclusion"] = f"invoice consistent with the {plan} contract"
     return out

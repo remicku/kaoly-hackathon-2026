@@ -1,8 +1,8 @@
-"""Ligne de débordement via Vapi : Vapi décroche, transcrit et parle ; notre agent répond.
+"""Overflow line through Vapi: Vapi answers, transcribes and speaks; our agent replies.
 
-- POST /api/vapi/chat/completions : « Custom LLM » de l'assistant Vapi (format OpenAI, réponse en flux SSE).
-- POST /api/vapi/events : « Server URL » de l'assistant ; le rapport de fin d'appel ferme la carte et lance le récap.
-Si VAPI_SECRET est défini, chaque requête doit le porter (Authorization: Bearer … ou X-Vapi-Secret).
+- POST /api/vapi/chat/completions: the Vapi assistant's "Custom LLM" (OpenAI format, SSE streamed answer).
+- POST /api/vapi/events: the assistant's "Server URL"; the end-of-call report closes the card and starts the summary.
+If VAPI_SECRET is set, every request must carry it (Authorization: Bearer … or X-Vapi-Secret).
 """
 import asyncio
 import hmac
@@ -15,14 +15,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from backend.agent import callbacks
-from backend.agent.agent import repondre
+from backend.agent.agent import respond
 from backend.agent.voice import ERROR_MSG, _record
 from backend.models import AgentRequest
 
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-FILLER_AFTER_S = 2.5  # au-delà, Vapi lit une phrase d'attente pendant que l'agent cherche
+FILLER_AFTER_S = 2.5  # past this, Vapi reads a holding sentence while the agent looks things up
 FILLER = "One moment, I'm checking your account. "
 _BACKGROUND: set[asyncio.Task] = set()
 
@@ -34,13 +34,13 @@ def _check_secret(request: Request) -> None:
     auth = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     given = auth or request.headers.get("x-vapi-secret", "")
     if not hmac.compare_digest(given.encode(), secret.encode()):
-        raise HTTPException(status_code=401, detail="secret Vapi invalide")
+        raise HTTPException(status_code=401, detail="invalid Vapi secret")
 
 
 def _caller(call: dict) -> str:
-    """Numéro de l'appelant, ou « client:web » pour un appel passé depuis le navigateur."""
-    numero = ((call.get("customer") or {}).get("number")) or ""
-    return numero or "client:web"
+    """The caller's number, or "client:web" for a call made from the browser."""
+    number = ((call.get("customer") or {}).get("number")) or ""
+    return number or "client:web"
 
 
 def _last_user_text(messages: list[dict]) -> str:
@@ -54,13 +54,13 @@ def _last_user_text(messages: list[dict]) -> str:
 
 
 def _note_speech(card, speech: str) -> None:
-    """Ajoute la phrase du client à la transcription. Quand le client reprend la parole avant la réponse,
-    Vapi renvoie le même tour rallongé (« Bonjour. » puis « Bonjour. Mon frigo… ») : on remplace la ligne."""
+    """Adds the customer's sentence to the transcript. When the customer speaks again before the answer,
+    Vapi sends the same turn lengthened ("Hello." then "Hello. My fridge…"): the line is replaced."""
     last = card.transcription[-1] if card.transcription else None
-    if last is not None and last.auteur == "client" and speech.startswith(last.texte):
-        last.texte = speech
+    if last is not None and last.speaker == "client" and speech.startswith(last.text):
+        last.text = speech
     else:
-        callbacks.ajouter(card.call_sid, "client", speech)
+        callbacks.add_utterance(card.call_sid, "client", speech)
 
 
 def _chunk(cid: str, model: str, text: str | None, finish: str | None = None) -> str:
@@ -75,9 +75,9 @@ async def chat_completions(request: Request) -> StreamingResponse:
     _check_secret(request)
     body = await request.json()
     call = body.get("call") or {}
-    sid = call.get("id") or "vapi-sans-id"
+    sid = call.get("id") or "vapi-no-id"
     model = str(body.get("model") or "brevane-agent")
-    card = callbacks.RAPPELS.get(sid) or callbacks.ouvrir(sid, _caller(call))
+    card = callbacks.CALLBACKS.get(sid) or callbacks.open_card(sid, _caller(call))
     speech = _last_user_text(body.get("messages") or [])
 
     async def stream():
@@ -88,9 +88,9 @@ async def chat_completions(request: Request) -> StreamingResponse:
             yield "data: [DONE]\n\n"
             return
         _note_speech(card, speech)
-        req = AgentRequest(session_id=f"vapi:{sid}", message=speech, canal="telephone",
-                           client_id=card.client.id if card.client else None, telephone=card.numero)
-        task = asyncio.create_task(repondre(req))
+        req = AgentRequest(session_id=f"vapi:{sid}", message=speech, channel="phone",
+                           client_id=card.client.id if card.client else None, phone=card.number)
+        task = asyncio.create_task(respond(req))
         try:
             done, _ = await asyncio.wait({task}, timeout=FILLER_AFTER_S)
             if task not in done:
@@ -98,14 +98,14 @@ async def chat_completions(request: Request) -> StreamingResponse:
             try:
                 reply = await task
                 _record(sid, reply)
-                text = reply.reponse
+                text = reply.answer
             except Exception:
                 log.exception("vapi: agent error")
-                callbacks.ajouter(sid, "ia", ERROR_MSG)
+                callbacks.add_utterance(sid, "ai", ERROR_MSG)
                 text = ERROR_MSG
         finally:
-            # Vapi abandonne la requête quand le client reprend la parole : la réponse à la phrase
-            # incomplète ne doit ni finir dans l'historique de l'agent ni retarder le tour suivant.
+            # Vapi drops the request when the customer speaks again: the answer to the unfinished
+            # sentence must neither end up in the agent's history nor delay the next turn.
             if not task.done():
                 task.cancel()
         yield _chunk(cid, model, text)
@@ -131,9 +131,9 @@ async def events(request: Request) -> dict:
     call = message.get("call") or {}
     sid = call.get("id")
     if message.get("type") == "end-of-call-report" and sid:
-        if sid not in callbacks.RAPPELS:  # appel raccroché avant la première phrase
-            callbacks.ouvrir(sid, _caller(call))
-        task = asyncio.create_task(callbacks.finaliser(sid, _duration(message)))
+        if sid not in callbacks.CALLBACKS:  # call hung up before the first sentence
+            callbacks.open_card(sid, _caller(call))
+        task = asyncio.create_task(callbacks.finalize(sid, _duration(message)))
         _BACKGROUND.add(task)
         task.add_done_callback(_BACKGROUND.discard)
     return {"ok": True}

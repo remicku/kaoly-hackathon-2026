@@ -1,4 +1,4 @@
-"""Boucle de l'agent client : Claude + outils du moteur de règles, garde-fou des montants."""
+"""Customer agent loop: Claude + the rules engine tools, with the amount guard."""
 import asyncio
 import json
 import logging
@@ -17,18 +17,18 @@ from backend.models import AgentReply, AgentRequest, Quote
 
 log = logging.getLogger(__name__)
 
-_JOURS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8").replace(
-    "{today}", f"{_JOURS[config.TODAY.weekday()]}, {config.TODAY.strftime('%B %-d, %Y')}")
+    "{today}", f"{_WEEKDAYS[config.TODAY.weekday()]}, {config.TODAY.strftime('%B %-d, %Y')}")
 SESSIONS: dict[str, list] = {}
 _LOCKS: dict[str, asyncio.Lock] = {}
 
-ESCALADE_MSG = "I'm passing your request on to an advisor, who will get back to you shortly."
-GARDE_FOU_MSG = ("I'd rather have an advisor check this before giving you a figure. "
+ESCALATION_MSG = "I'm passing your request on to an advisor, who will get back to you shortly."
+GUARD_MSG = ("I'd rather have an advisor check this before giving you a figure. "
                  "I'm passing your request on, and they will get back to you shortly.")
-GARDE_FOU_TEL = ("I'd rather not give you a figure I haven't double-checked, so I've noted it for an advisor. "
+GUARD_PHONE_MSG = ("I'd rather not give you a figure I haven't double-checked, so I've noted it for an advisor. "
                  "Tell me, is there anything else going on that I should know about?")
-INDISPONIBLE_MSG = ("Our assistant is briefly unavailable. I'm passing your request on to an advisor, "
+UNAVAILABLE_MSG = ("Our assistant is briefly unavailable. I'm passing your request on to an advisor, "
                     "who will get back to you shortly.")
 
 _AMOUNT_IN_REPLY = re.compile(
@@ -42,9 +42,9 @@ def _parse_amount(raw: str) -> float | None:
     s = re.sub(r"[ \u00a0\u202f€]", "", raw).strip(".,")
     if not s:
         return None
-    if "," in s and "." in s:  # le dernier séparateur est la décimale
+    if "," in s and "." in s:  # the last separator is the decimal one
         s = s.replace(",", "") if s.rfind(".") > s.rfind(",") else s.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"\d{1,3}(,\d{3})+", s):  # 2,500 : séparateur de milliers anglais
+    elif re.fullmatch(r"\d{1,3}(,\d{3})+", s):  # 2,500: English thousands separator
         s = s.replace(",", "")
     elif "," in s:
         s = s.replace(",", ".")
@@ -56,16 +56,16 @@ def _parse_amount(raw: str) -> float | None:
         return None
 
 
-def montants_non_sources(reponse: str, sorties_outils: list[str]) -> list[str]:
-    """Montants en euros de la réponse qui n'apparaissent dans aucune sortie d'outil (au centime près)."""
+def unsourced_amounts(answer: str, tool_outputs: list[str]) -> list[str]:
+    """Euro amounts of the answer that appear in no tool output (to the cent)."""
     sources: set[float] = set()
-    for out in sorties_outils:
+    for out in tool_outputs:
         for m in _NUM_IN_SOURCE.finditer(out):
             v = _parse_amount(m.group(0))
             if v is not None:
                 sources.add(v)
     bad = []
-    for m in _AMOUNT_IN_REPLY.finditer(reponse):
+    for m in _AMOUNT_IN_REPLY.finditer(answer):
         raw = m.group(0).strip()
         v = _parse_amount(m.group(1) or m.group(2))
         if v is not None and v not in sources:
@@ -76,7 +76,7 @@ def montants_non_sources(reponse: str, sorties_outils: list[str]) -> list[str]:
 def _user_text(req: AgentRequest, first_turn: bool) -> str:
     parts = []
     if first_turn:
-        if req.canal == "telephone":
+        if req.channel == "phone":
             parts.append("[Channel: phone. Talk like an attentive person on the line who really listens (if asked, "
                          "never deny being Brévane's assistant). Answer in two "
                          "sentences at most, easy to read aloud. React to what the caller just said (acknowledge "
@@ -87,15 +87,15 @@ def _user_text(req: AgentRequest, first_turn: bool) -> str:
                          "nothing more to add, wrap up: summarise their request in one sentence and say an "
                          "advisor will call them back. Never promise a call-back at a set time.]")
         else:
-            canal = {"web": "web chat (or voice call)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.canal]
-            parts.append(f"[Channel: {canal}]")
+            channel = {"web": "web chat (or voice call)", "whatsapp": "WhatsApp", "email": "e-mail"}[req.channel]
+            parts.append(f"[Channel: {channel}]")
         ref = get_client(get_data(), req.client_id) if req.client_id else None
         if ref:
-            parts.append(f"[Caller already identified: client_id={ref.id}, {ref.nom} ({ref.site})"
-                         + (f", phone {ref.telephone}" if ref.telephone else "") + "]")
-        elif req.telephone:
-            parts.append(f"[Caller's number: {req.telephone}]")
-        if req.canal == "email":
+            parts.append(f"[Caller already identified: client_id={ref.id}, {ref.name} ({ref.site})"
+                         + (f", phone {ref.phone}" if ref.phone else "") + "]")
+        elif req.phone:
+            parts.append(f"[Caller's number: {req.phone}]")
+        if req.channel == "email":
             parts.append("[Write an e-mail reply: greeting, short body, signed "
                          "\"Brévane Customer Service\".]")
     parts.append(req.message)
@@ -103,72 +103,72 @@ def _user_text(req: AgentRequest, first_turn: bool) -> str:
 
 
 def _client_from(trace: list[tuple[str, str]], req: AgentRequest) -> str | None:
-    """Client identifié pendant l'échange (dernier identifier_client sans ambiguïté), sinon celui de la requête."""
+    """Customer identified during the exchange (last unambiguous identify_customer), otherwise the request's."""
     for name, out in reversed(trace):
-        if name == "identifier_client":
+        if name == "identify_customer":
             try:
                 data = json.loads(out)
             except ValueError:
                 continue
-            if data.get("trouve") and data.get("clients"):
+            if data.get("found") and data.get("clients"):
                 return data["clients"][0]["id"]
     return req.client_id
 
 
 def _quote_from(trace: list[tuple[str, str]]) -> Quote | None:
     for name, out in reversed(trace):
-        if name == "creer_devis":
+        if name == "create_quote":
             try:
                 data = json.loads(out)
-                if "devis" in data:
-                    return Quote.model_validate(data["devis"])
+                if "quote" in data:
+                    return Quote.model_validate(data["quote"])
             except (ValueError, TypeError):
                 return None
     return None
 
 
-async def _escalader(motif: str, req: AgentRequest) -> str:
-    """Ouvre le ticket SAV d'une escalade décidée par le code (et non par le modèle) ; renvoie sa référence."""
-    out = await agent_tools.ouvrir_ticket("sav", f"{motif} Message du client : {req.message}", req.client_id or "")
+async def _escalate(reason: str, req: AgentRequest) -> str:
+    """Opens the after-sales ticket of an escalation decided by the code (not by the model); returns its reference."""
+    out = await agent_tools.open_ticket("after_sales", f"{reason} Customer message: {req.message}", req.client_id or "")
     return json.loads(out)["ticket"]
 
 
-async def repondre(req: AgentRequest) -> AgentReply:
-    """Un tour de conversation ; les tours d'une même session passent l'un après l'autre."""
+async def respond(req: AgentRequest) -> AgentReply:
+    """One conversation turn; the turns of one session run one after the other."""
     lock = _LOCKS.setdefault(req.session_id, asyncio.Lock())
     async with lock:
-        return await _repondre(req)
+        return await _respond(req)
 
 
-async def _repondre(req: AgentRequest) -> AgentReply:
+async def _respond(req: AgentRequest) -> AgentReply:
     history = SESSIONS.setdefault(req.session_id, [])
     user_msg = {"role": "user", "content": _user_text(req, first_turn=not history)}
     trace: list[tuple[str, str]] = []
     token = agent_tools.TRACE.set(trace)
-    canal_token = agent_tools.CANAL.set(req.canal)
+    channel_token = agent_tools.CHANNEL.set(req.channel)
     new_messages: list = []
     last = None
     try:
-        if llm_compat.enabled():  # pas de clé Anthropic : fournisseurs gratuits compatibles OpenAI (Groq, Gemini…)
+        if llm_compat.enabled():  # no Anthropic key: free OpenAI-compatible providers (Groq, Gemini…)
             text, finish, new_messages = await llm_compat.run_tools(
                 PROMPT, [*history, user_msg], agent_tools.TOOLS, max_iterations=12)
             last = SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason=finish)
         else:
             last = await _claude_turn(history, user_msg, new_messages)
     except (anthropic.APIError, TypeError, llm_compat.LLMUnavailable) as e:
-        # TypeError : le SDK la lève quand aucun identifiant n'est configuré (pas de clé API).
+        # TypeError: the SDK raises it when no credentials are configured (no API key).
         log.exception("agent: LLM unavailable")
-        ticket = await _escalader(f"Agent indisponible ({type(e).__name__}).", req)
-        return AgentReply(session_id=req.session_id, reponse=INDISPONIBLE_MSG, outils_appeles=[n for n, _ in trace],
-                          escalade=True, ticket=ticket, client_id=_client_from(trace, req))
+        ticket = await _escalate(f"Agent unavailable ({type(e).__name__}).", req)
+        return AgentReply(session_id=req.session_id, answer=UNAVAILABLE_MSG, tools_called=[n for n, _ in trace],
+                          escalated=True, ticket=ticket, client_id=_client_from(trace, req))
     finally:
         agent_tools.TRACE.reset(token)
-        agent_tools.CANAL.reset(canal_token)
-    return await _finir(req, history, user_msg, trace, new_messages, last)
+        agent_tools.CHANNEL.reset(channel_token)
+    return await _finish(req, history, user_msg, trace, new_messages, last)
 
 
 async def _claude_turn(history: list, user_msg: dict, new_messages: list):
-    """Boucle d'outils Claude ; ajoute les messages du tour à new_messages et renvoie le dernier message."""
+    """Claude tool loop; appends the turn's messages to new_messages and returns the last message."""
     last = None
     runner = llm.client.beta.messages.tool_runner(
         model=config.MODEL,
@@ -190,32 +190,32 @@ async def _claude_turn(history: list, user_msg: dict, new_messages: list):
     return last
 
 
-async def _finir(req: AgentRequest, history: list, user_msg: dict, trace: list, new_messages: list, last) -> AgentReply:
+async def _finish(req: AgentRequest, history: list, user_msg: dict, trace: list, new_messages: list, last) -> AgentReply:
     called = [n for n, _ in trace]
     outputs = [o for _, o in trace]
-    ticket = next((json.loads(o)["ticket"] for n, o in trace if n == "ouvrir_ticket"), None)
-    reponse = "".join(b.text for b in last.content if b.type == "text").strip() if last else ""
-    # Refus, réponse coupée, plafond d'itérations atteint au milieu des outils, ou tour sans texte :
-    # le message promet un conseiller, donc un ticket existe toujours.
-    if last is None or last.stop_reason not in ("end_turn", "stop_sequence") or not reponse:
+    ticket = next((json.loads(o)["ticket"] for n, o in trace if n == "open_ticket"), None)
+    answer = "".join(b.text for b in last.content if b.type == "text").strip() if last else ""
+    # Refusal, truncated answer, iteration cap reached in the middle of the tools, or a turn without text:
+    # the message promises an advisor, so a ticket always exists.
+    if last is None or last.stop_reason not in ("end_turn", "stop_sequence") or not answer:
         if ticket is None:
-            ticket = await _escalader(
-                f"Réponse de l'agent inexploitable ({last.stop_reason if last else 'aucun message'}).", req)
-        history.extend([user_msg, {"role": "assistant", "content": ESCALADE_MSG}])
-        return AgentReply(session_id=req.session_id, reponse=ESCALADE_MSG, outils_appeles=called,
-                          escalade=True, ticket=ticket, client_id=_client_from(trace, req))
+            ticket = await _escalate(
+                f"Unusable agent answer ({last.stop_reason if last else 'no message'}).", req)
+        history.extend([user_msg, {"role": "assistant", "content": ESCALATION_MSG}])
+        return AgentReply(session_id=req.session_id, answer=ESCALATION_MSG, tools_called=called,
+                          escalated=True, ticket=ticket, client_id=_client_from(trace, req))
 
-    bad = montants_non_sources(reponse, outputs)
+    bad = unsourced_amounts(answer, outputs)
     if bad:
         log.warning("agent: unsourced amounts blocked: %s", bad)
-        ticket = await _escalader(f"Réponse bloquée par le garde-fou (montants non sourcés : {', '.join(bad)}).", req)
-        # Ce tour est remplacé par l'escalade (ajout en fin d'historique seulement).
-        msg = GARDE_FOU_TEL if req.canal == "telephone" else GARDE_FOU_MSG
+        ticket = await _escalate(f"Answer blocked by the amount guard (unsourced amounts: {', '.join(bad)}).", req)
+        # This turn is replaced by the escalation (appended to the end of the history only).
+        msg = GUARD_PHONE_MSG if req.channel == "phone" else GUARD_MSG
         history.extend([user_msg, {"role": "assistant", "content": msg}])
-        return AgentReply(session_id=req.session_id, reponse=msg, outils_appeles=called + ["garde_fou"],
-                          escalade=True, ticket=ticket, client_id=_client_from(trace, req))
+        return AgentReply(session_id=req.session_id, answer=msg, tools_called=called + ["amount_guard"],
+                          escalated=True, ticket=ticket, client_id=_client_from(trace, req))
 
     history.extend([user_msg, *new_messages])
-    return AgentReply(session_id=req.session_id, reponse=reponse, outils_appeles=called,
-                      escalade=ticket is not None, ticket=ticket, devis=_quote_from(trace),
+    return AgentReply(session_id=req.session_id, answer=answer, tools_called=called,
+                      escalated=ticket is not None, ticket=ticket, quote=_quote_from(trace),
                       client_id=_client_from(trace, req))

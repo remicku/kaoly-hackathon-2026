@@ -6,9 +6,9 @@ KB = date(2026, 11, 30)
 
 
 def test_kb_never_reminded(data):
-    acts = [a for a in collection_actions(data, KB) if a.raison.startswith("never reminded")]
+    acts = [a for a in collection_actions(data, KB) if a.reason.startswith("never reminded")]
     assert len(acts) == 966
-    assert abs(sum(a.montant_eur for a in acts) - 800_434) / 800_434 < 0.01
+    assert abs(sum(a.amount_eur for a in acts) - 800_434) / 800_434 < 0.01
 
 
 def test_kb_dso(data):
@@ -16,8 +16,8 @@ def test_kb_dso(data):
 
 
 def test_lyon_invoices_included(data):
-    assert any(a.sources["facture"].startswith("LY-F") for a in collection_actions(data, KB))
+    assert any(a.sources["invoice"].startswith("LY-F") for a in collection_actions(data, KB))
 
 
 def test_steps():
-    assert [reminder_step(n) for n in (1, 15, 30, 45)] == ["courtois", "rappel", "appel", "mise_en_demeure"]
+    assert [reminder_step(n) for n in (1, 15, 30, 45)] == ["courteous", "reminder", "call", "formal_notice"]

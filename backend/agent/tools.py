@@ -1,5 +1,5 @@
-"""Outils de l'agent client. Chaque outil est une fonction async ordinaire (testable directement)
-qui renvoie du JSON ; le moteur de règles calcule tout, le modèle ne fait que lire."""
+"""Customer agent tools. Each tool is a plain async function (testable directly) that returns JSON;
+the rules engine computes everything, the model only reads."""
 import contextvars
 import itertools
 import json
@@ -25,10 +25,10 @@ from backend.engine.service import (
 TICKETS: dict[str, dict] = {}
 _TICKET_SEQ = itertools.count(1)
 
-# Canal de la requête en cours (au téléphone, l'agent prépare sans rien envoyer).
-CANAL: contextvars.ContextVar[str] = contextvars.ContextVar("agent_canal", default="web")
+# Channel of the current request (on the phone, the agent prepares without sending anything).
+CHANNEL: contextvars.ContextVar[str] = contextvars.ContextVar("agent_channel", default="web")
 
-# Trace des appels d'outils de la requête en cours : [(nom, sortie_json)].
+# Tool calls of the current request: [(name, json_output)].
 TRACE: contextvars.ContextVar[list[tuple[str, str]] | None] = contextvars.ContextVar("agent_trace", default=None)
 
 
@@ -56,28 +56,28 @@ def _out(name: str, obj) -> str:
 
 
 def _unknown_client(name: str, client_id: str) -> str:
-    return _out(name, {"erreur": f"client {client_id!r} inconnu : appelez d'abord identifier_client"})
+    return _out(name, {"error": f"unknown customer {client_id!r}: call identify_customer first"})
 
 
 def _summary(d, ref) -> dict:
-    return {"id": ref.id, "nom": ref.nom, "site": ref.site, "ville": client_city(d, ref.id),
-            "enseigne": ref.enseigne, "autres_comptes": ref.autres_comptes}
+    return {"id": ref.id, "name": ref.name, "site": ref.site, "city": client_city(d, ref.id),
+            "chain": ref.chain, "other_accounts": ref.other_accounts}
 
 
-async def identifier_client(telephone: str = "", recherche: str = "") -> str:
-    """Identifie le client qui appelle, à partir de son numéro de téléphone et/ou d'une recherche
-    (nom de l'établissement, enseigne, ville, code postal ou SIRET). À appeler avant tout autre outil.
-    Si `question` est rempli (aucun ou plusieurs clients possibles), posez cette question au client
-    au lieu de choisir vous-même.
+async def identify_customer(phone: str = "", query: str = "") -> str:
+    """Identifies the calling customer from their phone number and/or a search
+    (business name, chain, city, postcode or SIRET). Call it before any other tool.
+    If `question` is filled in (no customer or several possible ones), ask the customer that question
+    instead of choosing yourself.
 
     Args:
-        telephone: Numéro de l'appelant, dans n'importe quel format (06 12 34 56 78, +33 6...).
-        recherche: Nom, enseigne, ville, code postal ou SIRET donné par le client.
+        phone: The caller's number, in any format (06 12 34 56 78, +33 6...).
+        query: Name, chain, city, postcode or SIRET given by the customer.
     """
     d = get_data()
-    found = find_by_phone(d, telephone) if telephone.strip() else []
-    if not found and recherche.strip():
-        found = search_clients(d, recherche, limit=5)
+    found = find_by_phone(d, phone) if phone.strip() else []
+    if not found and query.strip():
+        found = search_clients(d, query, limit=5)
     clients, seen = [], set()
     for ref in found:
         main = primary_account(d, ref.id) or ref
@@ -87,117 +87,113 @@ async def identifier_client(telephone: str = "", recherche: str = "") -> str:
     if len(clients) == 1:
         question = None
     elif not clients:
-        question = ("Je ne retrouve pas votre compte. Pouvez-vous me donner le nom de votre établissement "
-                    "et sa ville ?")
+        question = "I can't find your account. Could you give me the name of your business and its town?"
     else:
-        noms = " ; ".join(f"{c['nom']} ({c['ville'] or c['site']})" for c in clients)
-        question = f"Plusieurs établissements correspondent : {noms}. Lequel est concerné ?"
-    return _out("identifier_client", {"trouve": len(clients) == 1, "clients": clients, "question": question})
+        names = "; ".join(f"{c['name']} ({c['city'] or c['site']})" for c in clients)
+        question = f"Several businesses match: {names}. Which one is it about?"
+    return _out("identify_customer", {"found": len(clients) == 1, "clients": clients, "question": question})
 
 
-async def statut_intervention(client_id: str) -> str:
-    """Interventions prévues pour ce client à partir d'aujourd'hui : date, créneau, statut, technicien,
-    pièce attendue. Répond à « il arrive quand, le technicien ? ». Si la liste est vide, dites qu'aucune
-    intervention n'est prévue et proposez d'en créer une ; n'inventez jamais de créneau.
+async def get_visit_status(client_id: str) -> str:
+    """The customer's planned visits from today on: date, time slot, status, technician, expected part.
+    Answers "when is the technician coming?". If the list is empty, say no visit is planned and offer to
+    create one; never invent a time slot.
 
     Args:
-        client_id: Identifiant du client renvoyé par identifier_client.
+        client_id: Customer id returned by identify_customer.
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("statut_intervention", client_id)
+        return _unknown_client("get_visit_status", client_id)
     items = intervention_status(d, client_id, _today())
-    msg = (f"{len(items)} intervention(s) prévue(s)" if items
-           else "aucune intervention prévue pour ce client ; proposer de créer une demande")
-    return _out("statut_intervention", {"date_du_jour": _today(), "interventions": items, "message": msg})
+    msg = (f"{len(items)} planned visit(s)" if items
+           else "no visit planned for this customer; offer to create a service request")
+    return _out("get_visit_status", {"today": _today(), "visits": items, "message": msg})
 
 
-async def couverture_contrat(client_id: str, equipement_id: str = "") -> str:
-    """Contrat qui couvre un équipement (formule, délai garanti, ce qui est inclus). Le contrat ne couvre
-    que les équipements qui lui sont rattachés dans le parc : précisez l'équipement dès que possible.
+async def get_contract_coverage(client_id: str, equipment_id: str = "") -> str:
+    """Contract covering a piece of equipment (plan, guaranteed response time, what is included). A contract only
+    covers the equipment attached to it in the fleet file: identify the equipment as soon as possible.
 
     Args:
-        client_id: Identifiant du client.
-        equipement_id: Identifiant de l'équipement (EQ-...), vide si inconnu.
+        client_id: Customer id.
+        equipment_id: Equipment id (EQ-...), empty if unknown.
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("couverture_contrat", client_id)
-    return _out("couverture_contrat", coverage(d, client_id, equipement_id or None, _today()))
+        return _unknown_client("get_contract_coverage", client_id)
+    return _out("get_contract_coverage", coverage(d, client_id, equipment_id or None, _today()))
 
 
-async def lister_equipements(client_id: str) -> str:
-    """Équipements du client (parc) : identifiant, type, marque, modèle, contrat rattaché.
+async def list_equipment(client_id: str) -> str:
+    """The customer's equipment (fleet): id, type, brand, model, attached contract.
 
     Args:
-        client_id: Identifiant du client.
+        client_id: Customer id.
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("lister_equipements", client_id)
-    return _out("lister_equipements", {"equipements": equipments(d, client_id)})
+        return _unknown_client("list_equipment", client_id)
+    return _out("list_equipment", {"equipment": equipments(d, client_id)})
 
 
-async def etat_compte(client_id: str) -> str:
-    """Factures non réglées (montant TTC, échéance, jours de retard, relances) et devis du client.
+async def get_account_status(client_id: str) -> str:
+    """The customer's unpaid invoices (amount incl. VAT, due date, days late, reminders) and quotes.
 
     Args:
-        client_id: Identifiant du client.
+        client_id: Customer id.
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("etat_compte", client_id)
-    return _out("etat_compte", account_status(d, client_id, _today()))
+        return _unknown_client("get_account_status", client_id)
+    return _out("get_account_status", account_status(d, client_id, _today()))
 
 
-async def creer_demande(client_id: str, equipement_id: str, symptome: str, urgent: bool) -> str:
-    """Crée une demande d'intervention (nouvelle panne) : priorité, échéance garantie par le contrat
-    et prix annoncé au client.
+async def create_service_request(client_id: str, equipment_id: str, symptom: str, urgent: bool) -> str:
+    """Creates a service request (new breakdown): priority, deadline guaranteed by the contract and price
+    quoted to the customer.
 
     Args:
-        client_id: Identifiant du client.
-        equipement_id: Équipement en panne (EQ-...), vide si le client ne sait pas.
-        symptome: Description de la panne avec les mots du client.
-        urgent: Vrai si la panne bloque l'activité (plus de froid, risque pour la marchandise).
+        client_id: Customer id.
+        equipment_id: Broken equipment (EQ-...), empty if the customer doesn't know.
+        symptom: Description of the breakdown in the customer's words.
+        urgent: True if the breakdown stops the business (no more cold, goods at risk).
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("creer_demande", client_id)
-    return _out("creer_demande", create_request(d, client_id, equipement_id, symptome, urgent, _today()))
+        return _unknown_client("create_service_request", client_id)
+    return _out("create_service_request", create_request(d, client_id, equipment_id, symptom, urgent, _today()))
 
 
-async def statut_controle_fluides(client_id: str) -> str:
-    """Contrôles d'étanchéité réglementaires des équipements du client (tonnes équivalent CO2,
-    périodicité, dernier contrôle, statut, prix du contrôle hors contrat). Pour les demandes
-    d'attestation de contrôle des fluides.
+async def get_leak_check_status(client_id: str) -> str:
+    """Regulatory leak checks of the customer's equipment (tonnes of CO2 equivalent, interval, last check,
+    status, price of a check without contract). For requests about refrigerant leak check certificates.
 
     Args:
-        client_id: Identifiant du client.
+        client_id: Customer id.
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("statut_controle_fluides", client_id)
-    return _out("statut_controle_fluides", {"equipements": leak_check_status(d, client_id, _today())})
+        return _unknown_client("get_leak_check_status", client_id)
+    return _out("get_leak_check_status", {"equipment": leak_check_status(d, client_id, _today())})
 
 
-async def ouvrir_ticket(service: str, resume: str, sources: str) -> str:
-    """Transmet la demande à un conseiller humain (escalade) avec un résumé déjà rédigé. À utiliser pour
-    une panne urgente P1, une contestation, une demande d'échéancier ou de geste commercial, un client
-    mécontent, ou quand vous ne pouvez pas répondre avec les outils.
+async def open_ticket(service: str, summary: str, sources: str) -> str:
+    """Passes the request on to a human advisor (escalation) with a summary already written. Use it for an
+    urgent P1 breakdown, a dispute, a request for a payment plan or a goodwill gesture, an unhappy customer,
+    or when the tools cannot answer.
 
     Args:
-        service: Service destinataire : "sav", "comptabilite", "recouvrement", "commercial" ou "contrats".
-        resume: Résumé de la demande et de ce qui a déjà été vérifié.
-        sources: Identifiants utiles séparés par des virgules (client, facture, contrat, équipement).
+        service: Team to pass it to: "after_sales", "accounting", "collection", "sales" or "contracts".
+        summary: Summary of the request and of what has already been checked.
+        sources: Useful ids separated by commas (customer, invoice, contract, equipment).
     """
-    ticket = f"TCK-{next(_TICKET_SEQ):04d}"
-    TICKETS[ticket] = {"ticket": ticket, "service": service, "resume": resume, "sources": sources,
-                       "cree_le": datetime.now().isoformat(timespec="seconds")}
-    return _out("ouvrir_ticket", {"ticket": ticket, "service": service,
-                                  "message": f"demande transmise au service {service}"})
+    ticket = _open_ticket_sync(service, summary, sources)
+    return _out("open_ticket", {"ticket": ticket, "service": service,
+                                "message": f"request passed on to the {service} team"})
 
 
-# ---------------------------------------------------------------- devis et factures
+# ---------------------------------------------------------------- quotes and invoices
 def _owns(d, client_id: str, other_id: str) -> bool:
     if client_id == other_id:
         return True
@@ -205,213 +201,216 @@ def _owns(d, client_id: str, other_id: str) -> bool:
     return bool(a and b and a.id == b.id)
 
 
-def _open_ticket_sync(service: str, resume: str, sources: str) -> str:
+def _open_ticket_sync(service: str, summary: str, sources: str) -> str:
     ticket = f"TCK-{next(_TICKET_SEQ):04d}"
-    TICKETS[ticket] = {"ticket": ticket, "service": service, "resume": resume, "sources": sources,
-                       "cree_le": datetime.now().isoformat(timespec="seconds")}
+    TICKETS[ticket] = {"ticket": ticket, "service": service, "summary": summary, "sources": sources,
+                       "created_at": datetime.now().isoformat(timespec="seconds")}
     return ticket
 
 
 def _not_available(name: str, what: str) -> str:
-    return _out(name, {"erreur": f"{what} pas encore disponible : transmettez la demande avec ouvrir_ticket"})
+    return _out(name, {"error": f"{what} not available yet: pass the request on with open_ticket"})
 
 
-async def chercher_pieces(recherche: str, equipement_id: str = "") -> str:
-    """Cherche des pièces dans le catalogue (référence, libellé, prix de vente HT), pour préparer un devis
-    de réparation. Si l'équipement est connu, les pièces de sa marque passent en premier.
+async def search_parts(query: str, equipment_id: str = "") -> str:
+    """Searches the parts catalogue (reference, label, selling price excl. VAT) to prepare a repair quote.
+    If the equipment is known, parts of its brand come first.
 
     Args:
-        recherche: Pièce cherchée avec les mots du client (ex. « compresseur », « carte de régulation »).
-        equipement_id: Équipement concerné (EQ-...), vide si inconnu.
+        query: The part in the customer's words (e.g. "compressor", "control board").
+        equipment_id: Equipment concerned (EQ-...), empty if unknown.
     """
     from backend.engine.identity import _fold
 
     d = get_data()
-    marque = d.eq.get(equipement_id, {}).get("marque", "")
-    tokens = [t for t in _fold(recherche).split() if len(t) > 2]
+    brand = d.eq.get(equipment_id, {}).get("marque", "")
+    tokens = [t for t in _fold(query).split() if len(t) > 2]
     hits = []
     for ref, row in d.cat.items():
-        lib = _fold(row["libelle"])
-        score = sum(t in lib for t in tokens)
+        folded_label = _fold(row["libelle"])
+        score = sum(t in folded_label for t in tokens)
         if score:
-            hits.append((-score, row["marque"] != marque, float(row["prix_vente_ht"]), ref))
+            hits.append((-score, row["marque"] != brand, float(row["prix_vente_ht"]), ref))
     hits.sort()
-    pieces = [{"ref": ref, "libelle": d.cat[ref]["libelle"], "marque": d.cat[ref]["marque"],
-               "prix_vente_ht": float(d.cat[ref]["prix_vente_ht"])} for *_, ref in hits[:8]]
-    return _out("chercher_pieces", {"marque_equipement": marque or None, "pieces": pieces})
+    parts = [{"ref": ref, "label": d.cat[ref]["libelle"], "brand": d.cat[ref]["marque"],
+              "price_excl_vat": float(d.cat[ref]["prix_vente_ht"])} for *_, ref in hits[:8]]
+    return _out("search_parts", {"equipment_brand": brand or None, "parts": parts})
 
 
-async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces: str = "", heures: float = 1.0,
-                      formule: str = "Confort") -> str:
-    """Crée un devis chiffré par le moteur de règles. Il n'est jamais envoyé directement : l'ADV le vérifie, le
-    valide et l'envoie par e-mail (annoncez-le au client). Donnez au client le total renvoyé.
+async def create_quote(client_id: str, type: str, equipment_id: str = "", parts: str = "", hours: float = 1.0,
+                       plan: str = "Confort") -> str:
+    """Creates a quote priced by the rules engine. It is never sent directly: the sales admin team checks it,
+    approves it and sends it by e-mail (tell the customer). Give the customer the total returned.
 
     Args:
-        client_id: Identifiant du client.
-        type: "reparation", "contrat" (contrat de maintenance) ou "remplacement" (nouvel équipement).
-        equipement_id: Équipement concerné (EQ-...), vide pour un contrat.
-        pieces: Références catalogue séparées par des virgules (trouvées avec chercher_pieces), réparation seulement.
-        heures: Main d'œuvre estimée en heures (réparation).
-        formule: Pour un contrat : "Essentiel", "Confort" ou "Premium".
+        client_id: Customer id.
+        type: "repair", "contract" (maintenance contract) or "replacement" (new equipment).
+        equipment_id: Equipment concerned (EQ-...), empty for a contract.
+        parts: Catalogue references separated by commas (found with search_parts), repair only.
+        hours: Estimated labour in hours (repair).
+        plan: For a contract: "Essentiel", "Confort" or "Premium".
     """
     d = get_data()
     ref = get_client(d, client_id)
     if not ref:
-        return _unknown_client("creer_devis", client_id)
-    if type not in ("reparation", "contrat", "remplacement"):
-        return _out("creer_devis", {"erreur": "type attendu : reparation, contrat ou remplacement"})
+        return _unknown_client("create_quote", client_id)
+    if type not in ("repair", "contract", "replacement"):
+        return _out("create_quote", {"error": "expected type: repair, contract or replacement"})
     try:
         from backend.engine.quotes import price_quote, save_quote
     except ImportError:
-        return _not_available("creer_devis", "le chiffrage des devis")
-    refs = [p.strip().upper() for p in pieces.split(",") if p.strip()]
+        return _not_available("create_quote", "quote pricing")
+    refs = [p.strip().upper() for p in parts.split(",") if p.strip()]
     unknown = [p for p in refs if p not in d.cat]
     if unknown:
-        return _out("creer_devis", {"erreur": f"références inconnues : {', '.join(unknown)} (utilisez chercher_pieces)"})
+        return _out("create_quote", {"error": f"unknown references: {', '.join(unknown)} (use search_parts)"})
     try:
-        q = price_quote(d, client_id, type, _today(), equipement_id, refs, heures, formule)
-    except ValueError as e:  # formule inconnue, remplacement sans devis comparable… : le modèle doit le dire
-        return _out("creer_devis", {"erreur": str(e)})
-    # Un devis de l'IA ne part jamais seul : il attend la validation d'un humain dans le cockpit, qui l'envoie.
-    q.statut = "a_valider"
+        q = price_quote(d, client_id, type, _today(), equipment_id, refs, hours, plan)
+    except ValueError as e:  # unknown plan, replacement without a comparable quote…: the model must say so
+        return _out("create_quote", {"error": str(e)})
+    # A quote from the AI never goes out on its own: it waits for a person to approve it in the cockpit, who sends it.
+    q.status = "pending_approval"
     save_quote(q)
-    message = ("devis préparé pour le conseiller, qui le validera et l'enverra après son rappel"
-               if CANAL.get() == "telephone" else
-               "devis préparé : l'ADV le vérifie et l'envoie par e-mail aujourd'hui")
-    return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": None, "message": message})
+    message = ("quote prepared for the advisor, who will approve and send it after calling back"
+               if CHANNEL.get() == "phone" else
+               "quote prepared: the sales admin team checks it and sends it by e-mail today")
+    return _out("create_quote", {"quote": q, "link": f"/quote/{q.id}", "sent": None, "message": message})
 
 
-async def statut_devis(client_id: str, devis_id: str = "") -> str:
-    """Où en sont les devis du client (statut, date de demande, date d'envoi, montant HT).
-    Statuts : a_envoyer (pas encore parti), envoye / sans_reponse (parti), accepte, refuse.
+async def get_quote_status(client_id: str, quote_id: str = "") -> str:
+    """Where the customer's quotes stand (status, request date, send date, amount excl. VAT).
+    Statuses from the quotes file: a_envoyer (not sent yet), envoye / sans_reponse (sent), accepte, refuse;
+    quotes prepared by the AI: pending_approval, sent, accepted.
 
     Args:
-        client_id: Identifiant du client.
-        devis_id: Numéro du devis si le client le cite, sinon vide.
+        client_id: Customer id.
+        quote_id: The quote number if the customer gives it, otherwise empty.
     """
     d = get_data()
     if not get_client(d, client_id):
-        return _unknown_client("statut_devis", client_id)
-    devis = account_status(d, client_id, _today())["devis"]
+        return _unknown_client("get_quote_status", client_id)
+    quote_list = account_status(d, client_id, _today())["quotes"]
     try:
         from backend.engine.quotes import QUOTES
 
-        devis = [{"devis_id": q.id, "objet": q.type, "montant_ht": q.total_ht, "statut": q.statut,
-                  "date_demande": q.cree_le.date().isoformat(), "date_envoi": None}
-                 for q in QUOTES.values() if q.client.id == client_id] + devis
+        quote_list = [{"quote_id": q.id, "subject": q.type, "amount_excl_vat": q.total_excl_vat, "status": q.status,
+                       "requested_on": q.created_at.date().isoformat(), "sent_on": None}
+                      for q in QUOTES.values() if q.client.id == client_id] + quote_list
     except ImportError:
         pass
-    if devis_id:
-        devis = [x for x in devis if x["devis_id"].upper() == devis_id.strip().upper()]
-    for x in devis:
-        if x["devis_id"] in PRIORITY_QUOTES:
-            x["remonte_avant_le"] = PRIORITY_QUOTES[x["devis_id"]]
-    return _out("statut_devis", {"devis": devis[:10]})
+    if quote_id:
+        quote_list = [x for x in quote_list if x["quote_id"].upper() == quote_id.strip().upper()]
+    for x in quote_list:
+        if x["quote_id"] in PRIORITY_QUOTES:
+            x["expedite_before"] = PRIORITY_QUOTES[x["quote_id"]]
+    return _out("get_quote_status", {"quotes": quote_list[:10]})
 
 
-async def relancer_devis_interne(devis_id: str, date_limite: str) -> str:
-    """Fait remonter un devis pas encore envoyé en tête de la file de l'ADV, avec la date limite du client.
+async def expedite_quote(quote_id: str, deadline: str) -> str:
+    """Moves a quote not sent yet to the top of the sales admin queue, with the customer's deadline.
 
     Args:
-        devis_id: Numéro du devis.
-        date_limite: Date limite donnée par le client, au format AAAA-MM-JJ (calculée depuis la date du jour).
+        quote_id: Quote number.
+        deadline: Deadline given by the customer, as YYYY-MM-DD (computed from today's date).
     """
     d = get_data()
-    wanted = devis_id.strip().upper()
+    wanted = quote_id.strip().upper()
     try:
-        limite = date.fromisoformat(date_limite.strip())
+        deadline_date = date.fromisoformat(deadline.strip())
     except ValueError:
-        return _out("relancer_devis_interne", {"erreur": "date_limite attendue au format AAAA-MM-JJ"})
+        return _out("expedite_quote", {"error": "deadline expected as YYYY-MM-DD"})
     try:
         from backend.engine.quotes import QUOTES
     except ImportError:
         QUOTES = {}
-    # Devis chiffré par l'agent (DQ-…), que statut_devis liste aussi : en file ADV tant qu'il est à valider.
+    # Quote priced by the agent (DQ-…), which get_quote_status also lists: in the sales admin queue while pending.
     agent_quote = next((q for q in QUOTES.values() if q.id.upper() == wanted), None)
-    if agent_quote is not None and agent_quote.statut != "a_valider":
-        return _out("relancer_devis_interne", {"devis_id": agent_quote.id, "statut": agent_quote.statut,
-                                               "message": "devis déjà envoyé au client : rien à relancer"})
-    row = next((r for r in d.devis if r["devis_id"].upper() == wanted), None)
+    if agent_quote is not None and agent_quote.status != "pending_approval":
+        return _out("expedite_quote", {"quote_id": agent_quote.id, "status": agent_quote.status,
+                                       "message": "quote already sent to the customer: nothing to expedite"})
+    row = next((r for r in d.quote_rows if r["devis_id"].upper() == wanted), None)
     found = agent_quote.id if agent_quote is not None else (row["devis_id"] if row else None)
     if found is None:
-        return _out("relancer_devis_interne", {"erreur": f"devis {devis_id} introuvable"})
-    prioritize_quote(found, limite)
-    return _out("relancer_devis_interne", {"devis_id": found, "date_limite": limite,
-                                           "message": "devis remonté en tête de la file ADV"})
+        return _out("expedite_quote", {"error": f"quote {quote_id} not found"})
+    prioritize_quote(found, deadline_date)
+    return _out("expedite_quote", {"quote_id": found, "deadline": deadline_date,
+                                   "message": "quote moved to the top of the sales admin queue"})
 
 
-async def envoyer_facture(numero: str, client_id: str) -> str:
-    """Renvoie un duplicata de facture au client par e-mail.
+async def send_invoice_copy(number: str, client_id: str) -> str:
+    """Sends the customer a copy of an invoice by e-mail.
 
     Args:
-        numero: Numéro de la facture (FA… pour Paris, LY-F… pour Lyon).
-        client_id: Identifiant du client qui demande (renvoyé par identifier_client).
+        number: Invoice number (FA… for Paris, LY-F… for Lyon).
+        client_id: Id of the customer asking (returned by identify_customer).
     """
     d = get_data()
-    inv = find_invoice(d, numero)
+    inv = find_invoice(d, number)
     if inv is None or not _owns(d, client_id, inv["client_id"]):
-        return _out("envoyer_facture", {"erreur": f"facture {numero} introuvable pour ce client"})
+        return _out("send_invoice_copy", {"error": f"invoice {number} not found for this customer"})
     try:
         from backend.outbox import send
     except ImportError:
-        return _not_available("envoyer_facture", "l'envoi de duplicata")
+        return _not_available("send_invoice_copy", "sending invoice copies")
     ref = get_client(d, inv["client_id"])
-    corps = (f"Bonjour,\n\nVoici le duplicata de votre facture {inv['numero']} du {inv['date']} : "
-             f"{inv['ht']:.2f} € HT, {inv['ttc']:.2f} € TTC, échéance {inv['echeance']}.\n\nLe service client Brévane")
-    msg = await send("email", (ref.email if ref else "") or "", f"Duplicata facture {inv['numero']}", corps)
-    return _out("envoyer_facture", {"numero": inv["numero"], "ttc": inv["ttc"], "livre": msg.livre,
-                                    "destinataire_demo": msg.destinataire_demo, "erreur": msg.erreur})
+    body = (f"Hello,\n\nHere is a copy of your invoice {inv['number']} of {inv['date']}: "
+            f"€{inv['excl_vat']:,.2f} excl. VAT, €{inv['incl_vat']:,.2f} incl. VAT, due on {inv['due_date']}.\n\n"
+            "Brévane Customer Service")
+    msg = await send("email", (ref.email if ref else "") or "", f"Copy of invoice {inv['number']}", body)
+    return _out("send_invoice_copy", {"number": inv["number"], "incl_vat": inv["incl_vat"], "delivered": msg.delivered,
+                                      "demo_recipient": msg.demo_recipient, "error": msg.error})
 
 
-async def signaler_paiement(client_id: str, numero: str) -> str:
-    """Le client annonce avoir payé une facture : la relance est suspendue 7 jours et le recouvrement prévenu.
-
-    Args:
-        client_id: Identifiant du client.
-        numero: Numéro de la facture concernée.
-    """
-    d = get_data()
-    inv = find_invoice(d, numero)
-    if inv is None or not _owns(d, client_id, inv["client_id"]):
-        return _out("signaler_paiement", {"erreur": f"facture {numero} introuvable pour ce client"})
-    if inv["reglee_le"]:
-        return _out("signaler_paiement", {"numero": inv["numero"], "message": f"facture déjà réglée le {inv['reglee_le']}"})
-    reprise = pause_invoice(inv["numero"], _today())
-    ticket = _open_ticket_sync("recouvrement", f"Paiement annoncé par le client pour {inv['numero']} "
-                                               f"({inv['ttc']:.2f} € TTC) ; relance suspendue jusqu'au {reprise}.",
-                               f"{client_id},{inv['numero']}")
-    return _out("signaler_paiement", {"numero": inv["numero"], "ttc": inv["ttc"], "relance_suspendue_jusqu_au": reprise,
-                                      "ticket": ticket, "message": "relance suspendue, recouvrement prévenu"})
-
-
-async def signaler_contestation(client_id: str, numero: str, motif: str) -> str:
-    """Le client conteste une facture (ex. « je suis sous contrat ») : vérifie dans le parc si l'équipement
-    était couvert et ce que la formule inclut, gèle la relance et transmet un ticket à la comptabilité avec
-    le diagnostic. N'émet jamais d'avoir : expliquez au client que la comptabilité vérifie et revient vers lui.
+async def report_payment(client_id: str, number: str) -> str:
+    """The customer says they have paid an invoice: reminders are paused for 7 days and collection is told.
 
     Args:
-        client_id: Identifiant du client.
-        numero: Numéro de la facture contestée.
-        motif: Motif de la contestation, avec les mots du client.
+        client_id: Customer id.
+        number: Number of the invoice concerned.
     """
     d = get_data()
-    inv = find_invoice(d, numero)
+    inv = find_invoice(d, number)
     if inv is None or not _owns(d, client_id, inv["client_id"]):
-        return _out("signaler_contestation", {"erreur": f"facture {numero} introuvable pour ce client"})
+        return _out("report_payment", {"error": f"invoice {number} not found for this customer"})
+    if inv["paid_on"]:
+        return _out("report_payment", {"number": inv["number"], "message": f"invoice already paid on {inv['paid_on']}"})
+    resumes_on = pause_invoice(inv["number"], _today())
+    ticket = _open_ticket_sync("collection", f"Payment announced by the customer for {inv['number']} "
+                                             f"(€{inv['incl_vat']:,.2f} incl. VAT); reminders paused until {resumes_on}.",
+                               f"{client_id},{inv['number']}")
+    return _out("report_payment", {"number": inv["number"], "incl_vat": inv["incl_vat"],
+                                   "reminders_paused_until": resumes_on, "ticket": ticket,
+                                   "message": "reminders paused, collection told"})
+
+
+async def report_dispute(client_id: str, number: str, reason: str) -> str:
+    """The customer disputes an invoice (e.g. "I'm under contract"): checks in the fleet file whether the equipment
+    was covered and what the plan includes, freezes reminders and passes a ticket with the diagnosis to
+    accounting. Never issues a credit note: tell the customer accounting is checking and will get back to them.
+
+    Args:
+        client_id: Customer id.
+        number: Number of the disputed invoice.
+        reason: Reason for the dispute, in the customer's words.
+    """
+    d = get_data()
+    inv = find_invoice(d, number)
+    if inv is None or not _owns(d, client_id, inv["client_id"]):
+        return _out("report_dispute", {"error": f"invoice {number} not found for this customer"})
     diag = invoice_diagnostic(d, inv)
-    dispute_invoice(inv["numero"])
-    ticket = _open_ticket_sync("comptabilite", f"Contestation de {inv['numero']} : « {motif} ». Diagnostic : "
-                                               f"{diag['conclusion']} (facturé {diag['montant_facture_ht']} € HT, "
-                                               f"attendu {diag['montant_attendu_ht']} € HT).",
-                               ",".join(x for x in (client_id, inv["numero"], diag["contrat_id"], diag["equipement_id"],
+    dispute_invoice(inv["number"])
+    ticket = _open_ticket_sync("accounting", f"Dispute of {inv['number']}: \"{reason}\". Diagnosis: "
+                                             f"{diag['conclusion']} (invoiced €{diag['invoiced_excl_vat']} excl. VAT, "
+                                             f"expected €{diag['expected_excl_vat']} excl. VAT).",
+                               ",".join(x for x in (client_id, inv["number"], diag["contract_id"], diag["equipment_id"],
                                                     diag["intervention"]) if x))
-    return _out("signaler_contestation", {"numero": inv["numero"], "diagnostic": diag, "ticket": ticket,
-                                          "relance": "gelée pendant la vérification",
-                                          "message": "aucun avoir n'est émis par l'agent : la comptabilité vérifie "
-                                                     "et revient vers le client"})
+    return _out("report_dispute", {"number": inv["number"], "diagnosis": diag, "ticket": ticket,
+                                   "reminders": "frozen during the check",
+                                   "message": "the agent issues no credit note: accounting checks and gets back to "
+                                              "the customer"})
 
 
-TOOL_FUNCS = [identifier_client, statut_intervention, couverture_contrat, lister_equipements, etat_compte,
-              creer_demande, statut_controle_fluides, ouvrir_ticket, chercher_pieces, creer_devis, statut_devis,
-              relancer_devis_interne, envoyer_facture, signaler_paiement, signaler_contestation]
+TOOL_FUNCS = [identify_customer, get_visit_status, get_contract_coverage, list_equipment, get_account_status,
+              create_service_request, get_leak_check_status, open_ticket, search_parts, create_quote, get_quote_status,
+              expedite_quote, send_invoice_copy, report_payment, report_dispute]
 TOOLS = [beta_async_tool(f) for f in TOOL_FUNCS]

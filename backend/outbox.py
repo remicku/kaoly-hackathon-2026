@@ -1,17 +1,17 @@
-"""Outbox : tout envoi part vers le destinataire démo, jamais vers un contact du jeu de données.
+"""Outbox: every message goes to the demo recipient, never to a contact from the dataset.
 
-E-mail, dans cet ordre : RESEND_API_KEY ou BREVO_API_KEY (API HTTPS ; obligatoire sur Railway, qui bloque le
-SMTP sur les plans gratuits), sinon SMTP_URL (smtp://user:motdepasse@hote:587 ou smtps://...:465).
-EMAIL_FROM : expéditeur (« Nom <adresse> » ou adresse) ; obligatoire pour Brevo (adresse vérifiée chez Brevo),
-facultatif pour Resend (défaut : onboarding@resend.dev, qui n'écrit qu'à l'adresse du compte Resend).
-WhatsApp via Twilio.
-Un canal non configuré ou un envoi en échec donne livre=False avec l'erreur : jamais de faux succès.
-DEMO_EMAIL_AFFICHEE (facultatif, pour un déploiement public) : ce que l'interface montre à la place de DEMO_EMAIL,
-y compris dans un message d'erreur qui la citerait ; l'adresse réelle ne sort alors jamais du serveur. Vide (en
-local) : l'interface montre l'adresse réelle, celle de la personne qui teste.
-EMAIL_MAX_JOUR (défaut 50) plafonne les e-mails réellement partis par jour, sous le quota gratuit de Resend
-(100 par jour) : au-delà, l'envoi est refusé ici, sans appel à l'API.
-La config est lue au moment de l'appel (les tests la remplacent à la volée).
+E-mail, in this order: RESEND_API_KEY or BREVO_API_KEY (HTTPS API; required on Railway, which blocks
+SMTP on free plans), otherwise SMTP_URL (smtp://user:password@host:587 or smtps://...:465).
+EMAIL_FROM: sender ("Name <address>" or an address); required for Brevo (an address verified in Brevo),
+optional for Resend (default: onboarding@resend.dev, which only delivers to the Resend account's address).
+WhatsApp through Twilio.
+A channel that is not configured or a failed send gives delivered=False with the error: never a fake success.
+DEMO_EMAIL_DISPLAYED (optional, for a public deployment): what the interface shows instead of DEMO_EMAIL,
+including in an error message that would quote it; the real address then never leaves the server. Empty (run
+locally): the interface shows the real address, the tester's own.
+EMAIL_DAILY_CAP (default 50) caps the e-mails actually sent per day, under Resend's free quota
+(100 a day): past it, the send is refused here, without calling the API.
+The configuration is read at call time (tests replace it on the fly).
 """
 import asyncio
 import itertools
@@ -32,34 +32,34 @@ OUTBOX: list[OutboxMessage] = []
 _SEQ = itertools.count(1)
 
 
-def masquer(m: OutboxMessage) -> OutboxMessage:
-    """Remplace l'adresse démo réelle par DEMO_EMAIL_AFFICHEE si elle est définie, aussi dans l'erreur (historique
-    déjà enregistré compris)."""
-    libelle = os.environ.get("DEMO_EMAIL_AFFICHEE", "").strip() if m.canal == "email" else ""
-    reel = m.destinataire_demo
-    if libelle and reel and reel != libelle:
-        m.destinataire_demo = libelle
-        m.erreur = m.erreur.replace(reel, libelle) if m.erreur else m.erreur
+def mask(m: OutboxMessage) -> OutboxMessage:
+    """Replaces the real demo address with DEMO_EMAIL_DISPLAYED when it is set, in the error too (history already
+    saved included)."""
+    label = os.environ.get("DEMO_EMAIL_DISPLAYED", "").strip() if m.channel == "email" else ""
+    real = m.demo_recipient
+    if label and real and real != label:
+        m.demo_recipient = label
+        m.error = m.error.replace(real, label) if m.error else m.error
     return m
 
 
-class CanalNonConfigure(Exception):
+class ChannelNotConfigured(Exception):
     pass
 
 
-def _max_jour() -> int:
-    return max(0, int(os.environ.get("EMAIL_MAX_JOUR") or 50))
+def _daily_cap() -> int:
+    return max(0, int(os.environ.get("EMAIL_DAILY_CAP") or 50))
 
 
-def emails_restants() -> int:
-    """E-mails qui peuvent encore partir aujourd'hui (date réelle du serveur, pas la date de démo)."""
-    jour = datetime.now().date()
-    partis = sum(1 for m in OUTBOX if m.canal == "email" and m.livre and m.envoye_le.date() == jour)
-    return max(0, _max_jour() - partis)
+def emails_left_today() -> int:
+    """E-mails that can still go out today (the server's real date, not the demo date)."""
+    today = datetime.now().date()
+    sent = sum(1 for m in OUTBOX if m.channel == "email" and m.delivered and m.sent_at.date() == today)
+    return max(0, _daily_cap() - sent)
 
 
-def plafond_atteint() -> str:
-    return f"daily e-mail cap reached ({_max_jour()} a day, EMAIL_MAX_JOUR): sending resumes tomorrow"
+def daily_cap_reached() -> str:
+    return f"daily e-mail cap reached ({_daily_cap()} a day, EMAIL_DAILY_CAP): sending resumes tomorrow"
 
 
 def _api_error(provider: str, r: httpx.Response) -> RuntimeError:
@@ -71,7 +71,7 @@ def _api_error(provider: str, r: httpx.Response) -> RuntimeError:
 
 
 def _send_resend(key: str, to: str, subject: str, body: str) -> None:
-    sender = os.environ.get("EMAIL_FROM", "").strip() or "Brévane (démo) <onboarding@resend.dev>"
+    sender = os.environ.get("EMAIL_FROM", "").strip() or "Brévane (demo) <onboarding@resend.dev>"
     r = httpx.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {key}"}, timeout=20,
                    json={"from": sender, "to": [to], "subject": subject, "text": body})
     if r.status_code >= 400:
@@ -81,9 +81,9 @@ def _send_resend(key: str, to: str, subject: str, body: str) -> None:
 def _send_brevo(key: str, to: str, subject: str, body: str) -> None:
     name, address = parseaddr(os.environ.get("EMAIL_FROM", "").strip())
     if not address:
-        raise CanalNonConfigure("EMAIL_FROM missing: Brevo requires a verified sender address")
+        raise ChannelNotConfigured("EMAIL_FROM missing: Brevo requires a verified sender address")
     r = httpx.post("https://api.brevo.com/v3/smtp/email", headers={"api-key": key}, timeout=20,
-                   json={"sender": {"name": name or "Brévane (démo)", "email": address}, "to": [{"email": to}],
+                   json={"sender": {"name": name or "Brévane (demo)", "email": address}, "to": [{"email": to}],
                          "subject": subject, "textContent": body})
     if r.status_code >= 400:
         raise _api_error("Brevo", r)
@@ -96,10 +96,10 @@ def _send_email(to: str, subject: str, body: str) -> None:
         return _send_brevo(key, to, subject, body)
     url = os.environ.get("SMTP_URL", "").strip()
     if not url:
-        raise CanalNonConfigure("e-mail channel not configured (no RESEND_API_KEY, BREVO_API_KEY or SMTP_URL)")
+        raise ChannelNotConfigured("e-mail channel not configured (no RESEND_API_KEY, BREVO_API_KEY or SMTP_URL)")
     u = urlparse(url)
     if not u.hostname:
-        raise CanalNonConfigure("SMTP_URL invalide : hôte manquant")
+        raise ChannelNotConfigured("invalid SMTP_URL: missing host")
     user, password = unquote(u.username or ""), unquote(u.password or "")
     msg = EmailMessage()
     msg["From"] = os.environ.get("SMTP_FROM") or (user if "@" in user else to)
@@ -127,7 +127,7 @@ def _send_whatsapp(to: str, body: str) -> None:
     token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
     sender = os.environ.get("TWILIO_WHATSAPP_FROM", "").strip()
     if not (sid and token and sender):
-        raise CanalNonConfigure("WhatsApp channel not configured (no Twilio credentials)")
+        raise ChannelNotConfigured("WhatsApp channel not configured (no Twilio credentials)")
     from twilio.rest import Client
 
     def wa(n: str) -> str:
@@ -136,29 +136,29 @@ def _send_whatsapp(to: str, body: str) -> None:
     Client(sid, token).messages.create(from_=wa(sender), to=wa(to), body=body)
 
 
-async def send(canal: Literal["email", "whatsapp"], destinataire_prevu: str, objet: str, corps: str,
+async def send(channel: Literal["email", "whatsapp"], intended_recipient: str, subject: str, body: str,
                action_id: str | None = None, auto: bool = False) -> OutboxMessage:
-    demo = (config.DEMO_EMAIL if canal == "email" else config.DEMO_WHATSAPP).strip()
-    livre, erreur = False, None
-    if not demo:
-        erreur = f"demo recipient not configured ({'DEMO_EMAIL' if canal == 'email' else 'DEMO_WHATSAPP'})"
-    elif canal == "email" and emails_restants() == 0:
-        erreur = plafond_atteint()
+    demo_address = (config.DEMO_EMAIL if channel == "email" else config.DEMO_WHATSAPP).strip()
+    delivered, error = False, None
+    if not demo_address:
+        error = f"demo recipient not configured ({'DEMO_EMAIL' if channel == 'email' else 'DEMO_WHATSAPP'})"
+    elif channel == "email" and emails_left_today() == 0:
+        error = daily_cap_reached()
     else:
-        entete = f"[Brévane demo mode] Message meant for {destinataire_prevu}, redirected to the demo address.\n\n"
+        header = f"[Brévane demo mode] Message meant for {intended_recipient}, redirected to the demo address.\n\n"
         try:
-            if canal == "email":
-                await asyncio.to_thread(_send_email, demo, f"[Demo] {objet}", entete + corps)
+            if channel == "email":
+                await asyncio.to_thread(_send_email, demo_address, f"[Demo] {subject}", header + body)
             else:
-                await asyncio.to_thread(_send_whatsapp, demo, f"{entete}*{objet}*\n{corps}")
-            livre = True
-        except CanalNonConfigure as e:
-            erreur = str(e)
-        except Exception as e:  # réseau, authentification, refus du serveur : on garde la trace, sans faux succès
-            erreur = f"sending failed: {e or type(e).__name__}"
-    msg = masquer(OutboxMessage(
-        id=f"MSG-{next(_SEQ):04d}", canal=canal, destinataire_prevu=destinataire_prevu, destinataire_demo=demo,
-        objet=objet, corps=corps, action_id=action_id, envoye_le=datetime.now(), livre=livre, erreur=erreur, auto=auto,
+                await asyncio.to_thread(_send_whatsapp, demo_address, f"{header}*{subject}*\n{body}")
+            delivered = True
+        except ChannelNotConfigured as e:
+            error = str(e)
+        except Exception as e:  # network, authentication, refused by the server: keep the trace, no fake success
+            error = f"sending failed: {e or type(e).__name__}"
+    msg = mask(OutboxMessage(
+        id=f"MSG-{next(_SEQ):04d}", channel=channel, intended_recipient=intended_recipient, demo_recipient=demo_address,
+        subject=subject, body=body, action_id=action_id, sent_at=datetime.now(), delivered=delivered, error=error, auto=auto,
     ))
     OUTBOX.append(msg)
     return msg

@@ -11,9 +11,9 @@ def test_kb_billable_now(data):
     # KB/audit say 110 Paris: interventions_idf.csv repeats INT-IDF-2026-18121 (exact duplicate row),
     # which the audit counts twice. Deduplicated: 109 Paris, 64 230 € in total (audit: 64 488 €).
     assert len(paris) == 109 and len(lyon) == 196
-    assert abs(sum(a.montant_eur for a in acts) - 64_230) < 50
+    assert abs(sum(a.amount_eur for a in acts) - 64_230) < 50
 
 
 def test_deadline_is_six_weeks(data):
     a = billing_actions(data, KB)[0]
-    assert a.echeance > KB
+    assert a.due_date > KB

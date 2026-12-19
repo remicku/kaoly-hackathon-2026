@@ -1,51 +1,51 @@
-"""Facture d'une intervention à émettre : les lignes qui expliquent le montant attendu de billing.py.
+"""Invoice of a visit to issue: the lines that explain the expected amount from billing.py.
 
-Mêmes règles que expected_idf / expected_ly (grille 2026, conditions des contrats) : chaque ligne dit ce qui
-est facturé et ce qui est inclus dans le contrat. Le total est toujours égal au montant de l'action
-« factures » du cockpit (testé sur toute la file).
+Same rules as expected_paris / expected_lyon (2026 rate card, contract conditions): each line says what is
+invoiced and what the contract includes. The total always equals the amount of the cockpit "invoices"
+action (tested on the whole queue).
 """
 import datetime as D
 
 from backend.engine import billing
-from backend.engine.data import BrevaneData, day, idf_formule, labor, ly_formule, minutes
+from backend.engine.data import BrevaneData, day, paris_plan, labor, lyon_plan, minutes
 from backend.engine.identity import get_client
 from backend.models import ClientRef, QuoteLine
 from pydantic import BaseModel
 
-TVA = 0.20
-DELAI_PAIEMENT_J = 30  # échéance de 30 jours, celle de plus de 90 % des factures Sage et EBP
+VAT_RATE = 0.20
+PAYMENT_TERM_DAYS = 30  # 30-day term, the one on more than 90% of Sage and EBP invoices
 
 
-class Facture(BaseModel):
-    numero: str
-    reference: str              # intervention_id (Paris) ou N° bon (Lyon)
+class Invoice(BaseModel):
+    number: str
+    reference: str              # intervention_id (Paris) or job sheet number (Lyon)
     client: ClientRef
     site: str
-    nature: str                 # « Dépannage », « Revisite »…
-    date_intervention: D.date
-    formule: str | None
-    lignes: list[QuoteLine]
-    total_ht: float
-    tva: float
-    total_ttc: float
-    date_facture: D.date
-    echeance: D.date
+    nature: str                 # "Breakdown call", "Return visit"…
+    visit_date: D.date
+    plan: str | None
+    lines: list[QuoteLine]
+    total_excl_vat: float
+    vat: float
+    total_incl_vat: float
+    invoice_date: D.date
+    due_date: D.date
 
 
 _NATURE = {"depannage": "Breakdown call", "revisite": "Return visit", "controle_etancheite": "Leak check",
            "absent": "Call-out (customer absent)"}
 
 
-def _ligne(libelle: str, qte: float, pu: float, source: str, inclus: bool = False) -> QuoteLine:
-    return QuoteLine(libelle=libelle, quantite=qte, prix_unitaire_ht=round(pu, 2),
-                     total_ht=0.0 if inclus else round(qte * pu, 2), source=source)
+def _line(label: str, qty: float, unit_price: float, source: str, included: bool = False) -> QuoteLine:
+    return QuoteLine(label=label, quantity=qty, unit_price_excl_vat=round(unit_price, 2),
+                     total_excl_vat=0.0 if included else round(qty * unit_price, 2), source=source)
 
 
 def _row(d: BrevaneData, ref: str) -> tuple[str, dict] | None:
-    for r in d.idf:
+    for r in d.jobs_paris:
         if r["intervention_id"] == ref:
             return "Paris", r
-    for r in d.ly:
+    for r in d.jobs_lyon:
         if r["N° bon"] == ref:
             return "Lyon", r
     return None
@@ -61,8 +61,8 @@ def _kind(site: str, r: dict) -> str | None:
     return "absent" if r["Etat"] == "CLIENT ABSENT" and r["Type"] == "DEP" else None
 
 
-def build_invoice(d: BrevaneData, ref: str, today: D.date) -> Facture | None:
-    """Facture détaillée d'une intervention (None si la référence est inconnue ou non facturable)."""
+def build_invoice(d: BrevaneData, ref: str, today: D.date) -> Invoice | None:
+    """Detailed invoice of a visit (None if the reference is unknown or not billable)."""
     found = _row(d, ref)
     if not found:
         return None
@@ -74,48 +74,48 @@ def build_invoice(d: BrevaneData, ref: str, today: D.date) -> Facture | None:
     if when is None:
         return None
     if site == "Paris":
-        formule = idf_formule(d, r, when)
+        plan = paris_plan(d, r, when)
         mins = int(r["duree_sur_site_min"] or 0)
         client = get_client(d, r["client_ref"])
     else:
-        formule, _ = ly_formule(d, r, when)
+        plan, _ = lyon_plan(d, r, when)
         mins = minutes(r["Durée"]) or 0
         client = get_client(d, r["Code client"])
     if client is None:
         return None
-    rate, travel, ctrl, absent = billing._GRILLE[site]
-    inclus = f"included in your {formule} contract" if formule else ""
-    src = f"grille 2026 {site}"
-    lignes: list[QuoteLine] = []
+    rate, travel, ctrl, absent = billing._RATES[site]
+    included = f"included in your {plan} contract" if plan else ""
+    src = f"rates 2026 {site}"
+    lines: list[QuoteLine] = []
 
     if kind == "controle_etancheite":
-        lignes.append(_ligne("Leak check flat fee" + (f" ({inclus})" if formule else ""), 1, ctrl, src,
-                             inclus=bool(formule)))
+        lines.append(_line("Leak check flat fee" + (f" ({included})" if plan else ""), 1, ctrl, src,
+                             included=bool(plan)))
     elif kind == "absent":
-        lignes.append(_ligne("Call-out, customer absent" + (f" ({inclus})" if formule else ""), 1, absent, src,
-                             inclus=bool(formule)))
+        lines.append(_line("Call-out, customer absent" + (f" ({included})" if plan else ""), 1, absent, src,
+                             included=bool(plan)))
     else:
         if kind == "depannage":
-            travel_inclus = formule is not None
-            lignes.append(_ligne("Call-out" + (f" ({inclus})" if travel_inclus else ""), 1, travel, src,
-                                 inclus=travel_inclus))
-        mo = labor(mins, rate)
-        heures = round(mo / rate, 2) if rate else 0
-        mo_inclus = formule in ("Confort", "Premium") or (formule == "Essentiel" and kind == "revisite")
-        lignes.append(_ligne(f"Labour: {mins} min on site, billed per half hour started, 1 h minimum"
-                             + (f" ({inclus})" if mo_inclus else ""), heures, rate, src, inclus=mo_inclus))
-        pieces_inclus = formule == "Premium"
-        for p in d.pu_by_int.get(ref, []):
+            travel_included = plan is not None
+            lines.append(_line("Call-out" + (f" ({included})" if travel_included else ""), 1, travel, src,
+                                 included=travel_included))
+        labour_cost = labor(mins, rate)
+        hours = round(labour_cost / rate, 2) if rate else 0
+        labour_included = plan in ("Confort", "Premium") or (plan == "Essentiel" and kind == "revisite")
+        lines.append(_line(f"Labour: {mins} min on site, billed per half hour started, 1 h minimum"
+                             + (f" ({included})" if labour_included else ""), hours, rate, src, included=labour_included))
+        parts_included = plan == "Premium"
+        for p in d.parts_by_job.get(ref, []):
             cat = d.cat.get(p["ref_piece"])
             if not cat:
                 continue
             q = float(p["quantite"] or 1)
-            lignes.append(_ligne(f"{cat['libelle']} (ref. {cat['ref']})" + (f" ({inclus})" if pieces_inclus else ""),
-                                 q, float(cat["prix_vente_ht"]), f"catalogue:{cat['ref']}", inclus=pieces_inclus))
+            lines.append(_line(f"{cat['libelle']} (ref. {cat['ref']})" + (f" ({included})" if parts_included else ""),
+                                 q, float(cat["prix_vente_ht"]), f"catalogue:{cat['ref']}", included=parts_included))
 
-    total = round(sum(l.total_ht for l in lignes), 2)
-    tva = round(total * TVA, 2)
-    return Facture(numero=f"F-{ref}", reference=ref, client=client, site=site, nature=_NATURE[kind],
-                   date_intervention=when, formule=formule, lignes=lignes, total_ht=total, tva=tva,
-                   total_ttc=round(total + tva, 2), date_facture=today,
-                   echeance=today + D.timedelta(days=DELAI_PAIEMENT_J))
+    total = round(sum(l.total_excl_vat for l in lines), 2)
+    vat = round(total * VAT_RATE, 2)
+    return Invoice(number=f"F-{ref}", reference=ref, client=client, site=site, nature=_NATURE[kind],
+                   visit_date=when, plan=plan, lines=lines, total_excl_vat=total, vat=vat,
+                   total_incl_vat=round(total + vat, 2), invoice_date=today,
+                   due_date=today + D.timedelta(days=PAYMENT_TERM_DAYS))

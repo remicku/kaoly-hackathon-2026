@@ -20,7 +20,7 @@ def test_unknown_phone_returns_empty(data):
 
 def test_duplicate_siret_lists_other_account(data):
     p = primary_account(data, "CLI-30052")
-    assert {p.id, *p.autres_comptes} == {"CLI-11742", "CLI-30052"}
+    assert {p.id, *p.other_accounts} == {"CLI-11742", "CLI-30052"}
 
 
 def test_search_by_name(data):

@@ -1,4 +1,4 @@
-"""File des rappels : un appel pris par l'IA (ligne pleine) devient une carte pour un conseiller."""
+"""Call-back queue: a call the AI took (line full) becomes a card for an advisor."""
 import itertools
 import logging
 import re
@@ -7,14 +7,14 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 
 from backend import llm
-from backend.agent.agent import montants_non_sources
+from backend.agent.agent import unsourced_amounts
 from backend.engine.data import get_data
 from backend.engine.identity import find_by_phone, normalize_phone
-from backend.models import Rappel, Replique
+from backend.models import Callback, Utterance
 
 log = logging.getLogger(__name__)
 router = APIRouter()
-RECAP_INDISPONIBLE = "Summary unavailable: see the transcript."
+SUMMARY_UNAVAILABLE = "Summary unavailable: see the transcript."
 RECAP_SYSTEM = (
     "You summarise, for a Brévane advisor (commercial refrigeration), a call the AI assistant took "
     "while all advisors were busy. Answer in English, exactly two lines:\n"
@@ -23,82 +23,82 @@ RECAP_SYSTEM = (
     "Invent nothing: no amount, deadline or commitment that is not in the transcript or the quote. "
     "Write amounts in digits with the euro sign (e.g. €1,234.56)."
 )
-RAPPELS: dict[str, Rappel] = {}  # clé : CallSid Twilio (Twilio peut rejouer un webhook)
+CALLBACKS: dict[str, Callback] = {}  # key: Twilio CallSid (Twilio may replay a webhook)
 _SEQ = itertools.count(1)
 
 
-def ouvrir(call_sid: str, appelant: str) -> Rappel:
-    """Crée la carte d'un appel entrant, une seule fois par CallSid."""
-    if call_sid in RAPPELS:
-        return RAPPELS[call_sid]
-    if appelant.startswith("client:"):  # appel passé depuis le navigateur (SDK Twilio Voice)
-        origine, numero, client = "navigateur", None, None
+def open_card(call_sid: str, caller: str) -> Callback:
+    """Creates the card of an incoming call, once per CallSid."""
+    if call_sid in CALLBACKS:
+        return CALLBACKS[call_sid]
+    if caller.startswith("client:"):  # call made from the browser (Twilio Voice SDK)
+        origin, number, client = "browser", None, None
     else:
-        numero = normalize_phone(appelant) or None
-        found = find_by_phone(get_data(), numero) if numero else []
-        origine, client = "telephone", (found[0] if len(found) == 1 else None)
-    r = Rappel(id=f"RAP-{next(_SEQ):04d}", call_sid=call_sid, debut=datetime.now(), origine=origine,
-               numero=numero, client=client)
-    RAPPELS[call_sid] = r
+        number = normalize_phone(caller) or None
+        found = find_by_phone(get_data(), number) if number else []
+        origin, client = "phone", (found[0] if len(found) == 1 else None)
+    r = Callback(id=f"RAP-{next(_SEQ):04d}", call_sid=call_sid, started_at=datetime.now(), origin=origin,
+               number=number, client=client)
+    CALLBACKS[call_sid] = r
     return r
 
 
-def ajouter(call_sid: str, auteur: str, texte: str) -> None:
-    r = RAPPELS.get(call_sid)
-    if r is not None and texte.strip():
-        r.transcription.append(Replique(auteur=auteur, texte=texte.strip()))
+def add_utterance(call_sid: str, speaker: str, text: str) -> None:
+    r = CALLBACKS.get(call_sid)
+    if r is not None and text.strip():
+        r.transcription.append(Utterance(speaker=speaker, text=text.strip()))
 
 
-def cloturer(call_sid: str, duree_s: int | None) -> Rappel | None:
-    """Fin d'appel : la carte passe « à rappeler » (sauf si un conseiller l'a déjà traitée)."""
-    r = RAPPELS.get(call_sid)
+def close_card(call_sid: str, duration_s: int | None) -> Callback | None:
+    """End of call: the card moves to "to call back" (unless an advisor has already handled it)."""
+    r = CALLBACKS.get(call_sid)
     if r is None:
         return None
-    if duree_s is not None:
-        r.duree_s = duree_s
-    if r.statut == "en_cours":
-        r.statut = "a_rappeler"
+    if duration_s is not None:
+        r.duration_s = duration_s
+    if r.status == "in_progress":
+        r.status = "to_call_back"
     return r
 
 
-async def finaliser(call_sid: str, duree_s: int | None) -> Rappel | None:
-    """Fin d'appel : clôture la carte puis fait rédiger motif et récap (montants vérifiés)."""
-    r = cloturer(call_sid, duree_s)
+async def finalize(call_sid: str, duration_s: int | None) -> Callback | None:
+    """End of call: closes the card, then has the reason and summary written (amounts checked)."""
+    r = close_card(call_sid, duration_s)
     if r is None:
         return None
-    lignes = [f"{'Customer' if x.auteur == 'client' else 'Assistant'}: {x.texte}" for x in r.transcription]
-    contexte = "Transcript:\n" + ("\n".join(lignes) or "(empty)")
-    sources = [x.texte for x in r.transcription if x.auteur == "ia"]
-    if r.devis is not None:
-        devis_json = r.devis.model_dump_json()
-        contexte += "\n\nQuote prepared during the call (JSON):\n" + devis_json
-        sources.append(devis_json)
+    lines = [f"{'Customer' if x.speaker == 'client' else 'Assistant'}: {x.text}" for x in r.transcription]
+    context = "Transcript:\n" + ("\n".join(lines) or "(empty)")
+    sources = [x.text for x in r.transcription if x.speaker == "ai"]
+    if r.quote is not None:
+        quote_json = r.quote.model_dump_json()
+        context += "\n\nQuote prepared during the call (JSON):\n" + quote_json
+        sources.append(quote_json)
     if r.ticket:
-        contexte += f"\n\nRequest passed on to the team: {r.ticket}"
+        context += f"\n\nRequest passed on to the team: {r.ticket}"
     try:
-        texte = await llm.rediger(RECAP_SYSTEM, contexte, max_tokens=2000)
-    except Exception:  # API indisponible, quota… la transcription reste lisible
-        log.exception("récap de l'appel %s impossible", call_sid)
-        texte = ""
-    motif = re.search(r"^\s*(?:Reason|Motif)\s*:\s*(.+)$", texte, re.M)
-    recap = re.search(r"^\s*(?:Summary|R[ée]cap)\s*:\s*(.+)", texte, re.M | re.S)
-    if not texte or recap is None or montants_non_sources(texte, sources):
-        r.motif, r.recap = None, RECAP_INDISPONIBLE
+        text = await llm.draft_text(RECAP_SYSTEM, context, max_tokens=2000)
+    except Exception:  # API unavailable, quota…: the transcript stays readable
+        log.exception("summary of call %s failed", call_sid)
+        text = ""
+    reason = re.search(r"^\s*Reason\s*:\s*(.+)$", text, re.M)
+    recap = re.search(r"^\s*Summary\s*:\s*(.+)", text, re.M | re.S)
+    if not text or recap is None or unsourced_amounts(text, sources):
+        r.reason, r.recap = None, SUMMARY_UNAVAILABLE
     else:
-        r.motif = motif.group(1).strip() if motif else None
+        r.reason = reason.group(1).strip() if reason else None
         r.recap = recap.group(1).strip()
     return r
 
 
-@router.get("/api/rappels", response_model=list[Rappel])
-async def lister() -> list[Rappel]:
-    return sorted(RAPPELS.values(), key=lambda r: r.debut, reverse=True)
+@router.get("/api/callbacks", response_model=list[Callback])
+async def list_callbacks() -> list[Callback]:
+    return sorted(CALLBACKS.values(), key=lambda r: r.started_at, reverse=True)
 
 
-@router.post("/api/rappels/{rappel_id}/traite", response_model=Rappel)
-async def traiter(rappel_id: str) -> Rappel:
-    r = next((x for x in RAPPELS.values() if x.id == rappel_id), None)
+@router.post("/api/callbacks/{callback_id}/done", response_model=Callback)
+async def mark_done(callback_id: str) -> Callback:
+    r = next((x for x in CALLBACKS.values() if x.id == callback_id), None)
     if r is None:
-        raise HTTPException(status_code=404, detail="rappel inconnu")
-    r.statut = "traite"
+        raise HTTPException(status_code=404, detail="unknown call-back")
+    r.status = "done"
     return r

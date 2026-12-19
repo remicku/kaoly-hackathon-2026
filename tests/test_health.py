@@ -21,7 +21,7 @@ def test_unknown_api_route_is_json_404():
     assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
 
 
-@pytest.mark.skipif(not (DIST / "index.html").is_file(), reason="frontend non construit")
+@pytest.mark.skipif(not (DIST / "index.html").is_file(), reason="frontend not built")
 def test_front_routes_serve_index():
     for path in ("/", "/client", "/bureau"):
         r = client.get(path, headers={"accept": "text/html"})
@@ -33,9 +33,9 @@ def test_route_404_is_not_masked_by_front():
 
     r = APIRouter()
 
-    @r.get("/devis-test/{id}")
+    @r.get("/quote-test/{id}")
     def _missing(id: str):
         raise HTTPException(404)
 
     app.include_router(r)
-    assert client.get("/devis-test/x", headers={"accept": "text/html"}).status_code == 404
+    assert client.get("/quote-test/x", headers={"accept": "text/html"}).status_code == 404

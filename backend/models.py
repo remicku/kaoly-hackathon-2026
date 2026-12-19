@@ -8,107 +8,107 @@ from pydantic import BaseModel
 class ClientRef(BaseModel):
     id: str
     site: Literal["Paris", "Lyon"]
-    nom: str
-    enseigne: str | None = None
-    telephone: str | None = None
+    name: str
+    chain: str | None = None
+    phone: str | None = None
     email: str | None = None
     siret: str | None = None
-    autres_comptes: list[str] = []
+    other_accounts: list[str] = []
 
 
 class Coverage(BaseModel):
-    equipement_id: str | None
-    contrat_id: str | None
-    formule: Literal["Essentiel", "Confort", "Premium"] | None
-    delai_garanti_h: int | None
-    inclus: list[str]
+    equipment_id: str | None
+    contract_id: str | None
+    plan: Literal["Essentiel", "Confort", "Premium"] | None
+    guaranteed_response_h: int | None
+    included: list[str]
 
 
 class QuoteLine(BaseModel):
-    libelle: str
-    quantite: float
-    prix_unitaire_ht: float
-    total_ht: float
+    label: str
+    quantity: float
+    unit_price_excl_vat: float
+    total_excl_vat: float
     source: str
 
 
 class Quote(BaseModel):
     id: str
     client: ClientRef
-    type: Literal["reparation", "contrat", "remplacement"]
-    lignes: list[QuoteLine]
-    total_ht: float
-    tva: float
-    total_ttc: float
+    type: Literal["repair", "contract", "replacement"]
+    lines: list[QuoteLine]
+    total_excl_vat: float
+    vat: float
+    total_incl_vat: float
     estimation: bool
     note: str
-    statut: Literal["a_valider", "envoye", "accepte"]
-    cree_le: datetime
+    status: Literal["pending_approval", "sent", "accepted"]
+    created_at: datetime
 
 
 class Action(BaseModel):
     id: str
-    file: Literal["factures", "recouvrement", "renouvellements", "devis", "relances"]
+    queue: Literal["invoices", "collection", "renewals", "quotes", "followups"]
     client: ClientRef
-    titre: str
-    montant_eur: float
-    echeance: date | None
+    title: str
+    amount_eur: float
+    due_date: date | None
     sources: dict[str, str]
-    raison: str
-    statut: Literal["a_faire", "envoye", "ignore"] = "a_faire"
+    reason: str
+    status: Literal["todo", "sent", "ignored"] = "todo"
     message: str | None = None
-    auto: bool = False  # part seule (boucle automatique), sans validation humaine
+    auto: bool = False  # goes out on its own (automatic loop), without human approval
 
 
 class OutboxMessage(BaseModel):
     id: str
-    canal: Literal["email", "whatsapp"]
-    destinataire_prevu: str
-    destinataire_demo: str
-    objet: str
-    corps: str
+    channel: Literal["email", "whatsapp"]
+    intended_recipient: str
+    demo_recipient: str
+    subject: str
+    body: str
     action_id: str | None
-    envoye_le: datetime
-    livre: bool
-    erreur: str | None = None
-    auto: bool = False  # envoyé sans humain (relance de paiement automatique)
+    sent_at: datetime
+    delivered: bool
+    error: str | None = None
+    auto: bool = False  # sent without a human (automatic message)
 
 
 class AgentRequest(BaseModel):
     session_id: str
     message: str
     client_id: str | None = None
-    canal: Literal["web", "whatsapp", "email", "telephone"] = "web"
-    telephone: str | None = None  # numéro de l'appelant quand il est connu (WhatsApp, téléphone)
+    channel: Literal["web", "whatsapp", "email", "phone"] = "web"
+    phone: str | None = None  # caller's number when known (WhatsApp, phone)
 
 
 class AgentReply(BaseModel):
     session_id: str
-    reponse: str
-    outils_appeles: list[str]
-    escalade: bool
+    answer: str
+    tools_called: list[str]
+    escalated: bool
     ticket: str | None = None
-    devis: Quote | None = None
-    client_id: str | None = None  # client identifié pendant l'échange (ou celui de la requête)
+    quote: Quote | None = None
+    client_id: str | None = None  # customer identified during the exchange (or the one in the request)
 
 
-class Replique(BaseModel):
-    auteur: Literal["client", "ia"]
-    texte: str
+class Utterance(BaseModel):
+    speaker: Literal["client", "ai"]
+    text: str
 
 
-class Rappel(BaseModel):
-    """Appel pris par l'IA quand la ligne est pleine, à rappeler par un conseiller."""
+class Callback(BaseModel):
+    """Call taken by the AI when the line is full, for an advisor to call back."""
     id: str
     call_sid: str
-    debut: datetime
-    duree_s: int | None = None
-    origine: Literal["telephone", "navigateur"]
-    numero: str | None = None  # le numéro qui a appelé, jamais celui du jeu de données
+    started_at: datetime
+    duration_s: int | None = None
+    origin: Literal["phone", "browser"]
+    number: str | None = None  # the number that called, never one from the dataset
     client: ClientRef | None = None
-    motif: str | None = None
+    reason: str | None = None
     recap: str | None = None
-    transcription: list[Replique] = []
-    devis: Quote | None = None
+    transcription: list[Utterance] = []
+    quote: Quote | None = None
     ticket: str | None = None
-    statut: Literal["en_cours", "a_rappeler", "traite"] = "en_cours"
+    status: Literal["in_progress", "to_call_back", "done"] = "in_progress"

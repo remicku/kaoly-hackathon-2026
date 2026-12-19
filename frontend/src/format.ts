@@ -1,34 +1,34 @@
-// Formats français partagés (montants, dates).
+// Shared formats (amounts, dates).
 
 const eur = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' })
-const eurRond = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
-const dateLongue = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
-const dateCourte = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const eurRounded = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const longDate = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+const shortDate = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
-/** 1176.38 → « 1 176,38 € » ; arrondi à l'euro si rond = true. */
-export function formatEur(montant: number, rond = false): string {
-  return (rond ? eurRond : eur).format(montant)
+/** 1176.38 → "€1,176.38"; rounded to the euro if rounded = true. */
+export function formatEur(amount: number, rounded = false): string {
+  return (rounded ? eurRounded : eur).format(amount)
 }
 
 function parse(iso: string): Date {
-  // Une date seule (2026-12-01) est lue en heure locale, pas en UTC.
+  // A date alone (2026-12-01) is read in local time, not in UTC.
   return new Date(iso.length === 10 ? `${iso}T00:00:00` : iso)
 }
 
-/** « 2026-12-01 » → « 1er décembre 2026 » */
+/** "2026-12-01" → "December 1, 2026" */
 export function formatDate(iso: string): string {
   const d = parse(iso)
-  const texte = dateLongue.format(d)
-  return texte
+  const text = longDate.format(d)
+  return text
 }
 
-/** « 2026-12-01 » → « 01/12/2026 » */
-export function formatDateCourte(iso: string): string {
-  return dateCourte.format(parse(iso))
+/** "2026-12-01" → "12/01/2026" */
+export function formatShortDate(iso: string): string {
+  return shortDate.format(parse(iso))
 }
 
-/** Horodatage de liste : heure si aujourd'hui, sinon « 12 déc. », sinon date complète. */
-export function quand(iso: string): string {
+/** List timestamp: the time if today, otherwise "Dec 12", otherwise the full date. */
+export function relativeTime(iso: string): string {
   const d = parse(iso)
   const now = new Date()
   if (d.toDateString() === now.toDateString()) {
@@ -40,8 +40,8 @@ export function quand(iso: string): string {
   return d.toLocaleDateString('en-US')
 }
 
-/** Date et heure complètes, pour l'en-tête d'un message. */
-export function dateHeure(iso: string): string {
+/** Full date and time, for a message header. */
+export function dateTime(iso: string): string {
   return parse(iso).toLocaleString('en-US', {
     weekday: 'short',
     day: 'numeric',
@@ -51,9 +51,9 @@ export function dateHeure(iso: string): string {
   })
 }
 
-/** Texte du moteur (« a · b · c ») rendu en phrase : « A, b, c. » */
-export function phrase(texte: string): string {
-  const s = texte
+/** Engine text ("a · b · c") turned into a sentence: "A, b, c." */
+export function phrase(text: string): string {
+  const s = text
     .split(' · ')
     .map((x) => x.trim())
     .filter(Boolean)

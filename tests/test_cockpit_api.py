@@ -1,4 +1,4 @@
-"""Cockpit du matin : files, brouillon IA sous garde-fou, envoi validé, outbox. Sans réseau."""
+"""Morning cockpit: queues, AI draft under the amount guard, approved sending, outbox. No network."""
 import pytest
 
 from backend import config, llm, outbox
@@ -8,7 +8,7 @@ from backend.engine import followups
 
 @pytest.fixture(autouse=True)
 def fresh_state(monkeypatch):
-    monkeypatch.setenv("RELANCE_AUTO", "0")  # ici : le parcours manuel (relances automatiques : test_relances.py)
+    monkeypatch.setenv("AUTO_SEND", "0")  # here: the manual path (automatic messages: test_auto_send.py)
     monkeypatch.setattr(cockpit, "_STATE", {})
     monkeypatch.setattr(outbox, "OUTBOX", [])
 
@@ -22,130 +22,130 @@ def smtp_ok(monkeypatch):
     return sent
 
 
-def _first(client, file, pred=lambda a: True):
-    return next(a for a in client.get(f"/api/actions?file={file}&limit=500").json() if pred(a))
+def _first(client, queue, pred=lambda a: True):
+    return next(a for a in client.get(f"/api/actions?queue={queue}&limit=500").json() if pred(a))
 
 
 def test_actions_have_sources(client):
-    acts = client.get("/api/actions?file=recouvrement&limit=5").json()
+    acts = client.get("/api/actions?queue=collection&limit=5").json()
     assert len(acts) == 5 and all(a["sources"] for a in acts)
 
 
 def test_formal_notice_needs_human(client):
-    a = next(x for x in client.get("/api/actions?file=recouvrement&limit=500").json() if "formal notice" in x["raison"])
+    a = next(x for x in client.get("/api/actions?queue=collection&limit=500").json() if "formal notice" in x["reason"])
     assert client.post(f"/api/actions/{a['id']}/send", json={}).status_code == 409
 
 
-def test_queues_cover_all_files_with_counts(client):
-    q = {x["file"]: x for x in client.get("/api/queues").json()}
-    assert set(q) == {"factures", "recouvrement", "renouvellements", "devis", "relances"}
-    assert all(x["nb"] > 0 and x["montant_eur"] > 0 for x in q.values())
+def test_queues_cover_all_queues_with_counts(client):
+    q = {x["queue"]: x for x in client.get("/api/queues").json()}
+    assert set(q) == {"invoices", "collection", "renewals", "quotes", "followups"}
+    assert all(x["count"] > 0 and x["amount_eur"] > 0 for x in q.values())
 
 
-def test_unknown_file_is_400(client):
-    assert client.get("/api/actions?file=nope").status_code == 400
+def test_unknown_queue_is_400(client):
+    assert client.get("/api/actions?queue=nope").status_code == 400
 
 
 def test_draft_keeps_only_sourced_amounts(client, monkeypatch):
-    a = _first(client, "renouvellements")
-    montant = f"€{a['montant_eur']:,.2f}"
+    a = _first(client, "renewals")
+    amount = f"€{a['amount_eur']:,.2f}"
 
-    async def fake(system, contexte, max_tokens=2000):
-        return f"Subject: Renewing your contract\n\nHello,\nThe annual price is {montant}.\nKind regards"
+    async def fake(system, context, max_tokens=2000):
+        return f"Subject: Renewing your contract\n\nHello,\nThe annual price is {amount}.\nKind regards"
 
-    monkeypatch.setattr(llm, "rediger", fake)
+    monkeypatch.setattr(llm, "draft_text", fake)
     r = client.post(f"/api/actions/{a['id']}/draft")
     assert r.status_code == 200 and r.json()["message"].startswith("Subject: Renewing")
 
 
 def test_draft_with_invented_amount_is_blocked(client, monkeypatch):
-    a = _first(client, "factures")
+    a = _first(client, "invoices")
     calls = []
 
-    async def fake(system, contexte, max_tokens=2000):
+    async def fake(system, context, max_tokens=2000):
         calls.append(system)
-        return "Objet : Facture\n\nVous nous devez 9 999,99 €."
+        return "Subject: Invoice\n\nYou owe us 9 999,99 €."  # French number format: the guard reads it too
 
-    monkeypatch.setattr(llm, "rediger", fake)
+    monkeypatch.setattr(llm, "draft_text", fake)
     r = client.post(f"/api/actions/{a['id']}/draft")
     assert r.status_code == 422 and "9 999,99" in r.json()["detail"] and len(calls) == 2
 
 
-def test_formal_notice_draft_may_cite_the_40_eur_indemnity(client, monkeypatch):
-    a = _first(client, "recouvrement", lambda x: "formal notice" in x["raison"])
+def test_formal_notice_draft_may_cite_the_40_eur_fee(client, monkeypatch):
+    a = _first(client, "collection", lambda x: "formal notice" in x["reason"])
 
-    async def fake(system, contexte, max_tokens=2000):
-        assert "€40.00" in contexte and "L441-10" in system
-        return "Objet : Mise en demeure\n\nUne indemnité forfaitaire de 40 € s'ajoute."
+    async def fake(system, context, max_tokens=2000):
+        assert "€40.00" in context and "L441-10" in system
+        return "Subject: Formal notice\n\nA fixed recovery fee of €40 is added."
 
-    monkeypatch.setattr(llm, "rediger", fake)
+    monkeypatch.setattr(llm, "draft_text", fake)
     assert client.post(f"/api/actions/{a['id']}/draft").status_code == 200
 
 
 def test_send_goes_to_demo_inbox_and_leaves_queue(client, smtp_ok):
-    a = _first(client, "renouvellements")
-    r = client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Votre contrat\n\nBonjour."})
+    a = _first(client, "renewals")
+    r = client.post(f"/api/actions/{a['id']}/send", json={"message": "Subject: Your contract\n\nHello."})
     m = r.json()
-    assert r.status_code == 200 and m["livre"] is True and m["destinataire_demo"] == "demo@example.org"
-    assert smtp_ok[0][0] == "demo@example.org" and smtp_ok[0][1].endswith("Votre contrat")
-    assert a["id"] not in [x["id"] for x in client.get("/api/actions?file=renouvellements&limit=500").json()]
+    assert r.status_code == 200 and m["delivered"] is True and m["demo_recipient"] == "demo@example.org"
+    assert smtp_ok[0][0] == "demo@example.org" and smtp_ok[0][1].endswith("Your contract")
+    assert a["id"] not in [x["id"] for x in client.get("/api/actions?queue=renewals&limit=500").json()]
     assert client.get("/api/outbox").json()[0]["action_id"] == a["id"]
 
 
 def test_undelivered_send_is_not_marked_sent(client, monkeypatch):
     monkeypatch.delenv("SMTP_URL", raising=False)
-    a = _first(client, "factures")
-    m = client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Facture\n\nBonjour."}).json()
-    assert m["livre"] is False and m["erreur"]
-    assert a["id"] in [x["id"] for x in client.get("/api/actions?file=factures&limit=500").json()]
+    a = _first(client, "invoices")
+    m = client.post(f"/api/actions/{a['id']}/send", json={"message": "Subject: Invoice\n\nHello."}).json()
+    assert m["delivered"] is False and m["error"]
+    assert a["id"] in [x["id"] for x in client.get("/api/actions?queue=invoices&limit=500").json()]
 
 
 def test_formal_notice_with_a_name_is_sent(client, smtp_ok):
-    a = _first(client, "recouvrement", lambda x: "formal notice" in x["raison"])
-    r = client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Mise en demeure\n\nBonjour.",
-                                                          "valide_par": "Mme Martin"})
-    assert r.status_code == 200 and r.json()["livre"] is True
+    a = _first(client, "collection", lambda x: "formal notice" in x["reason"])
+    r = client.post(f"/api/actions/{a['id']}/send", json={"message": "Subject: Formal notice\n\nHello.",
+                                                          "approved_by": "Ms Martin"})
+    assert r.status_code == 200 and r.json()["delivered"] is True
 
 
 def test_big_quote_needs_a_name(client, smtp_ok):
-    a = _first(client, "devis", lambda x: x["montant_eur"] > config.QUOTE_AUTO_SEND_MAX_HT)
-    assert client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Devis\n\nBonjour."}).status_code == 409
+    a = _first(client, "quotes", lambda x: x["amount_eur"] > config.QUOTE_AUTO_SEND_MAX_HT)
+    assert client.post(f"/api/actions/{a['id']}/send", json={"message": "Subject: Quote\n\nHello."}).status_code == 409
 
 
 def test_send_without_message_is_400(client):
-    a = _first(client, "renouvellements")
+    a = _first(client, "renewals")
     assert client.post(f"/api/actions/{a['id']}/send", json={}).status_code == 400
 
 
 def test_ignore_then_restore(client):
-    a = _first(client, "factures")
-    assert client.post(f"/api/actions/{a['id']}/ignore").json()["statut"] == "ignore"
-    assert a["id"] not in [x["id"] for x in client.get("/api/actions?file=factures&limit=500").json()]
-    assert client.post(f"/api/actions/{a['id']}/restore").json()["statut"] == "a_faire"
+    a = _first(client, "invoices")
+    assert client.post(f"/api/actions/{a['id']}/ignore").json()["status"] == "ignored"
+    assert a["id"] not in [x["id"] for x in client.get("/api/actions?queue=invoices&limit=500").json()]
+    assert client.post(f"/api/actions/{a['id']}/restore").json()["status"] == "todo"
 
 
 def test_invoice_disputed_by_the_agent_leaves_collection_queue(client, monkeypatch):
     monkeypatch.setattr(followups, "DISPUTED_INVOICES", set())
-    a = _first(client, "recouvrement")
-    followups.dispute_invoice(a["sources"]["facture"])
-    assert a["id"] not in [x["id"] for x in client.get("/api/actions?file=recouvrement&limit=500").json()]
+    a = _first(client, "collection")
+    followups.dispute_invoice(a["sources"]["invoice"])
+    assert a["id"] not in [x["id"] for x in client.get("/api/actions?queue=collection&limit=500").json()]
 
 
 def test_invoice_mail_carries_the_invoice_link(client, smtp_ok, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_URL", "https://brevane.example")
-    a = _first(client, "factures")
-    m = client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Votre facture\n\nBonjour."}).json()
-    assert m["livre"] is True and f"https://brevane.example/facture/{a['sources']['intervention']}" in smtp_ok[0][2]
+    a = _first(client, "invoices")
+    m = client.post(f"/api/actions/{a['id']}/send", json={"message": "Subject: Your invoice\n\nHello."}).json()
+    assert m["delivered"] is True and f"https://brevane.example/invoice/{a['sources']['intervention']}" in smtp_ok[0][2]
 
 
-def test_invoice_draft_gets_ttc_and_due_date(client, monkeypatch):
-    a = _first(client, "factures")
+def test_invoice_draft_gets_amount_incl_vat_and_due_date(client, monkeypatch):
+    a = _first(client, "invoices")
     seen = {}
 
-    async def fake(system, contexte, max_tokens=2000):
-        seen["ctx"], seen["sys"] = contexte, system
-        return "Objet : Facture\n\nBonjour."
+    async def fake(system, context, max_tokens=2000):
+        seen["ctx"], seen["sys"] = context, system
+        return "Subject: Invoice\n\nHello."
 
-    monkeypatch.setattr(llm, "rediger", fake)
+    monkeypatch.setattr(llm, "draft_text", fake)
     assert client.post(f"/api/actions/{a['id']}/draft").status_code == 200
-    assert "incl. VAT" in seen["ctx"] and "echeance_paiement" in seen["ctx"] and "attachment" in seen["sys"]
+    assert "incl. VAT" in seen["ctx"] and "payment_due_date" in seen["ctx"] and "attachment" in seen["sys"]

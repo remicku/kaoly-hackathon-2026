@@ -1,7 +1,7 @@
-/* Téléphone flottant : la ligne de débordement */
+/* Floating phone: the overflow line */
 .tel-zone {
   position: fixed;
-  left: 24px; /* en bas à gauche, sur la barre latérale : à droite, il cachait les boutons d'envoi */
+  left: 24px; /* bottom left, over the sidebar: on the right, it hid the send buttons */
   bottom: 24px;
   z-index: 50;
   display: flex;
@@ -9,7 +9,7 @@
   align-items: flex-start;
   gap: 16px;
 }
-.tel-lanceur {
+.tel-launcher {
   display: grid;
   place-items: center;
   width: 60px;
@@ -21,15 +21,15 @@
   box-shadow: 0 6px 20px rgb(27 39 48 / 0.3);
   cursor: pointer;
 }
-.tel-lanceur-live {
-  animation: tel-pouls 1.6s ease-out infinite;
+.tel-launcher-live {
+  animation: tel-pulse 1.6s ease-out infinite;
 }
-.tel-lanceur:focus-visible,
-.tel-rond:focus-visible {
+.tel-launcher:focus-visible,
+.tel-round:focus-visible {
   outline: 3px solid #7fb6c7;
   outline-offset: 3px;
 }
-.tel-croix {
+.tel-close {
   font-size: 2rem;
   line-height: 1;
 }
@@ -39,9 +39,9 @@
   border-radius: 46px;
   background: #11181d;
   box-shadow: 0 0 0 2px #3a4650, 0 24px 60px rgb(27 39 48 / 0.45);
-  animation: tel-entree 0.18s ease-out;
+  animation: tel-enter 0.18s ease-out;
 }
-.tel-ecran {
+.tel-screen {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -52,7 +52,7 @@
   color: #f3f7f9;
   overflow: hidden;
 }
-.tel-barre {
+.tel-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,27 +60,27 @@
   font-size: 0.85rem;
   font-weight: 600;
 }
-.tel-encoche {
+.tel-notch {
   width: 92px;
   height: 26px;
   border-radius: 14px;
   background: #000;
 }
-.tel-reseau {
+.tel-signal {
   display: flex;
   align-items: flex-end;
   gap: 2px;
   height: 11px;
 }
-.tel-reseau i {
+.tel-signal i {
   width: 3px;
   border-radius: 1px;
   background: #f3f7f9;
 }
-.tel-reseau i:nth-child(1) { height: 4px; }
-.tel-reseau i:nth-child(2) { height: 6px; }
-.tel-reseau i:nth-child(3) { height: 8px; }
-.tel-reseau i:nth-child(4) { height: 11px; }
+.tel-signal i:nth-child(1) { height: 4px; }
+.tel-signal i:nth-child(2) { height: 6px; }
+.tel-signal i:nth-child(3) { height: 8px; }
+.tel-signal i:nth-child(4) { height: 11px; }
 .tel-contact {
   display: flex;
   flex-direction: column;
@@ -101,19 +101,19 @@
   font-weight: 800;
 }
 .tel-contact-live .tel-avatar {
-  animation: tel-pouls-bleu 1.8s ease-out infinite;
+  animation: tel-pulse-blue 1.8s ease-out infinite;
 }
-.tel-nom {
+.tel-name {
   margin: 0;
   font-size: 1.5rem;
   font-weight: 600;
 }
-.tel-sous {
+.tel-sub {
   margin: 4px 0 0;
   color: #b7c7d0;
   font-variant-numeric: tabular-nums;
 }
-.tel-numero {
+.tel-number {
   margin-top: 6px;
   color: #b7c7d0;
   font-family: inherit;
@@ -129,15 +129,15 @@
 .tel-info p {
   margin: 0 0 20px;
 }
-.tel-erreur {
+.tel-error {
   color: #ffb4a6;
 }
-.tel-commandes {
+.tel-controls {
   display: flex;
   justify-content: center;
   padding-bottom: 6px;
 }
-.tel-rond {
+.tel-round {
   position: relative;
   display: grid;
   place-items: center;
@@ -149,16 +149,16 @@
   color: #fff;
   cursor: pointer;
 }
-.tel-appeler {
+.tel-call {
   background: #1f9d55;
 }
-.tel-raccrocher {
+.tel-hang-up {
   background: #d93a2b;
 }
-.tel-raccrocher svg {
+.tel-hang-up svg {
   transform: rotate(135deg);
 }
-.tel-legende {
+.tel-caption {
   position: absolute;
   top: calc(100% + 6px);
   font-size: 0.8rem;
@@ -175,22 +175,22 @@
   border-radius: 2px;
   background: rgb(255 255 255 / 0.7);
 }
-@keyframes tel-entree {
+@keyframes tel-enter {
   from { opacity: 0; transform: translateY(12px) scale(0.97); }
 }
-@keyframes tel-pouls {
+@keyframes tel-pulse {
   0% { box-shadow: 0 0 0 0 rgb(31 157 85 / 0.55); }
   100% { box-shadow: 0 0 0 18px rgb(31 157 85 / 0); }
 }
-@keyframes tel-pouls-bleu {
+@keyframes tel-pulse-blue {
   0% { box-shadow: 0 0 0 0 rgb(15 110 140 / 0.7); }
   100% { box-shadow: 0 0 0 22px rgb(15 110 140 / 0); }
 }
 @media (max-width: 480px) {
   .tel-zone { left: 12px; bottom: 12px; }
   .tel { width: min(300px, calc(100vw - 24px)); }
-  .tel-ecran { height: min(560px, calc(100vh - 120px)); }
+  .tel-screen { height: min(560px, calc(100vh - 120px)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tel, .tel-lanceur-live, .tel-contact-live .tel-avatar { animation: none; }
+  .tel, .tel-launcher-live, .tel-contact-live .tel-avatar { animation: none; }
 }

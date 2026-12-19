@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react'
 import { get } from './api'
-import BureauPage from './bureau/BureauPage'
+import OfficePage from './office/OfficePage'
 import { usePath } from './router'
 import type { Health } from './types'
 
 export default function App() {
-  usePath() // re-rend l'app à chaque changement d'adresse
-  const [serveurKo, setServeurKo] = useState(false)
+  usePath() // renders the app again on every address change
+  const [serverDown, setServerDown] = useState(false)
 
   useEffect(() => {
     get<Health>('/api/health').then(
-      () => setServeurKo(false),
-      () => setServeurKo(true),
+      () => setServerDown(false),
+      () => setServerDown(true),
     )
   }, [])
 
-  return <BureauPage serveurKo={serveurKo} />
+  return <OfficePage serverDown={serverDown} />
 }

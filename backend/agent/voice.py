@@ -1,5 +1,5 @@
-"""Ligne de débordement (Twilio Voice) : quand tous les conseillers sont occupés, l'IA décroche,
-prend la demande, et laisse une carte « à rappeler » au conseiller (voir callbacks.py)."""
+"""Overflow line (Twilio Voice): when every advisor is busy, the AI answers, takes the request and
+leaves a "to call back" card for the advisor (see callbacks.py)."""
 import asyncio
 import logging
 import os
@@ -13,7 +13,7 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Gather, VoiceResponse
 
 from backend.agent import callbacks
-from backend.agent.agent import ESCALADE_MSG, INDISPONIBLE_MSG, repondre
+from backend.agent.agent import ESCALATION_MSG, UNAVAILABLE_MSG, respond
 from backend.agent.whatsapp import _signed_url
 from backend.api.agent import demo_clients
 from backend.engine.data import get_data
@@ -23,23 +23,23 @@ from backend.models import AgentReply, AgentRequest
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-REPLY_WAIT_S = 10.0  # Twilio abandonne un webhook au bout de 15 s : on rend la main avant.
-MAX_CALL_S = 360  # au-delà de 6 minutes, l'IA conclut : le conseiller reprend au rappel.
+REPLY_WAIT_S = 10.0  # Twilio gives up on a webhook after 15 s: we hand back before.
+MAX_CALL_S = 360  # past 6 minutes, the AI wraps up: the advisor takes over when calling back.
 GREETING = "Hello, Brévane customer service. What can I do for you?"
 GOODBYE = "Thank you, an advisor will call you back. Goodbye."
 HOLDING = "One moment, I'm checking your account."
 ERROR_MSG = "I'm passing your request on to an advisor, who will call you back. Goodbye."
-VOICE = os.environ.get("TWILIO_TTS_VOICE") or "Google.en-US-Neural2-F"  # voix française de Twilio
-FATAL_MSGS = {ESCALADE_MSG, INDISPONIBLE_MSG}
+VOICE = os.environ.get("TWILIO_TTS_VOICE") or "Google.en-US-Neural2-F"  # Twilio text-to-speech voice
+FATAL_MSGS = {ESCALATION_MSG, UNAVAILABLE_MSG}
 _END_STATUSES = {"completed", "busy", "no-answer", "failed", "canceled"}
 
-# CallSid -> (phrase du client, tâche de l'agent) : la réponse en cours de rédaction.
+# CallSid -> (customer sentence, agent task): the answer being written.
 _PENDING: dict[str, tuple[str, asyncio.Task]] = {}
 _BACKGROUND: set[asyncio.Task] = set()
 
 
 async def _params(request: Request) -> dict[str, str] | None:
-    """Paramètres du webhook, ou None si la signature Twilio est absente ou fausse."""
+    """Webhook parameters, or None if the Twilio signature is missing or wrong."""
     form = await request.form()
     params = {k: str(v) for k, v in form.items()}
     token = os.environ.get("TWILIO_AUTH_TOKEN", "")
@@ -54,11 +54,11 @@ def _xml(resp: VoiceResponse) -> Response:
 
 
 def _refused() -> Response:
-    return Response(status_code=403, content="signature invalide")
+    return Response(status_code=403, content="invalid signature")
 
 
-def _say(resp: VoiceResponse | Gather, texte: str) -> None:
-    resp.say(texte, language="en-US", voice=VOICE)
+def _say(resp: VoiceResponse | Gather, text: str) -> None:
+    resp.say(text, language="en-US", voice=VOICE)
 
 
 def _listen(resp: VoiceResponse, silence_n: int = 1) -> VoiceResponse:
@@ -68,22 +68,22 @@ def _listen(resp: VoiceResponse, silence_n: int = 1) -> VoiceResponse:
     return resp
 
 
-def _hangup(resp: VoiceResponse, texte: str) -> Response:
-    _say(resp, texte)
+def _hangup(resp: VoiceResponse, text: str) -> Response:
+    _say(resp, text)
     resp.hangup()
     return _xml(resp)
 
 
 def _record(call_sid: str, reply: AgentReply) -> None:
-    """Reporte la réponse de l'IA sur la carte : réplique, client identifié, devis préparé, ticket."""
-    callbacks.ajouter(call_sid, "ia", reply.reponse)
-    card = callbacks.RAPPELS.get(call_sid)
+    """Copies the AI's answer onto the card: utterance, identified customer, prepared quote, ticket."""
+    callbacks.add_utterance(call_sid, "ai", reply.answer)
+    card = callbacks.CALLBACKS.get(call_sid)
     if card is None:
         return
     if card.client is None and reply.client_id:
         card.client = get_client(get_data(), reply.client_id)
-    if reply.devis is not None:
-        card.devis = reply.devis
+    if reply.quote is not None:
+        card.quote = reply.quote
     if reply.ticket:
         card.ticket = reply.ticket
 
@@ -93,7 +93,7 @@ async def incoming(request: Request) -> Response:
     params = await _params(request)
     if params is None:
         return _refused()
-    callbacks.ouvrir(params.get("CallSid", ""), params.get("From", ""))
+    callbacks.open_card(params.get("CallSid", ""), params.get("From", ""))
     resp = VoiceResponse()
     _say(resp, GREETING)
     return _xml(_listen(resp))
@@ -106,19 +106,19 @@ async def turn(request: Request) -> Response:
         return _refused()
     sid = params.get("CallSid", "")
     speech = params.get("SpeechResult", "").strip()
-    card = callbacks.RAPPELS.get(sid) or callbacks.ouvrir(sid, params.get("From", ""))
+    card = callbacks.CALLBACKS.get(sid) or callbacks.open_card(sid, params.get("From", ""))
     resp = VoiceResponse()
     if not speech:
         return _xml(_listen(resp))
     pending = _PENDING.get(sid)
-    if pending is None:  # un webhook rejoué arrive pendant que la réponse se rédige : on ne relance rien
-        callbacks.ajouter(sid, "client", speech)
-        req = AgentRequest(session_id=f"voice:{sid}", message=speech, canal="telephone",
-                           client_id=card.client.id if card.client else None, telephone=card.numero)
-        _PENDING[sid] = (speech, asyncio.create_task(repondre(req)))
+    if pending is None:  # a replayed webhook arrives while the answer is being written: start nothing new
+        callbacks.add_utterance(sid, "client", speech)
+        req = AgentRequest(session_id=f"voice:{sid}", message=speech, channel="phone",
+                           client_id=card.client.id if card.client else None, phone=card.number)
+        _PENDING[sid] = (speech, asyncio.create_task(respond(req)))
     elif pending[0] != speech:
-        log.warning("voice: %s a parlé pendant la rédaction, phrase gardée dans la transcription", sid)
-        callbacks.ajouter(sid, "client", speech)
+        log.warning("voice: %s spoke while the answer was being written, sentence kept in the transcript", sid)
+        callbacks.add_utterance(sid, "client", speech)
     resp.redirect("/api/voice/reply", method="POST")
     return _xml(resp)
 
@@ -131,7 +131,7 @@ async def reply(request: Request) -> Response:
     sid = params.get("CallSid", "")
     resp = VoiceResponse()
     pending = _PENDING.get(sid)
-    if pending is None:  # rien en cours (webhook rejoué) : on réécoute
+    if pending is None:  # nothing in progress (replayed webhook): listen again
         return _xml(_listen(resp))
     task = pending[1]
     done, _ = await asyncio.wait({task}, timeout=REPLY_WAIT_S)
@@ -144,17 +144,17 @@ async def reply(request: Request) -> Response:
     _PENDING.pop(sid, None)
     if task.exception() is not None:
         log.error("voice: agent error", exc_info=task.exception())
-        callbacks.ajouter(sid, "ia", ERROR_MSG)
+        callbacks.add_utterance(sid, "ai", ERROR_MSG)
         return _hangup(resp, ERROR_MSG)
     answer = task.result()
     _record(sid, answer)
-    if answer.reponse in FATAL_MSGS:  # agent hors service : on conclut ; un ticket métier, lui, ne coupe pas l'appel
-        return _hangup(resp, answer.reponse)
-    card = callbacks.RAPPELS.get(sid)
-    if card is not None and (datetime.now() - card.debut).total_seconds() > MAX_CALL_S:
-        _say(resp, answer.reponse)
+    if answer.answer in FATAL_MSGS:  # agent out of service: wrap up; a business ticket does not end the call
+        return _hangup(resp, answer.answer)
+    card = callbacks.CALLBACKS.get(sid)
+    if card is not None and (datetime.now() - card.started_at).total_seconds() > MAX_CALL_S:
+        _say(resp, answer.answer)
         return _hangup(resp, GOODBYE)
-    _say(resp, answer.reponse)
+    _say(resp, answer.answer)
     return _xml(_listen(resp))
 
 
@@ -174,15 +174,15 @@ async def silence(request: Request) -> Response:
     return _xml(_listen(resp, silence_n=n + 1))
 
 
-async def _close(sid: str, duree_s: int | None) -> None:
-    """Fin d'appel : attend la réponse en cours (raccroché pendant la rédaction), puis rédige le récap."""
+async def _close(sid: str, duration_s: int | None) -> None:
+    """End of call: waits for the answer in progress (hung up while it was being written), then writes the summary."""
     pending = _PENDING.pop(sid, None)
     if pending is not None:
         try:
             _record(sid, await asyncio.wait_for(pending[1], timeout=90))
         except Exception:
-            log.exception("voice: réponse perdue après raccroché (%s)", sid)
-    await callbacks.finaliser(sid, duree_s)
+            log.exception("voice: answer lost after hang-up (%s)", sid)
+    await callbacks.finalize(sid, duration_s)
 
 
 @router.post("/api/voice/status")
@@ -191,7 +191,7 @@ async def status(request: Request) -> Response:
     if params is None:
         return _refused()
     sid = params.get("CallSid", "")
-    if params.get("CallStatus") in _END_STATUSES and sid in callbacks.RAPPELS:
+    if params.get("CallStatus") in _END_STATUSES and sid in callbacks.CALLBACKS:
         raw = params.get("CallDuration", "")
         task = asyncio.create_task(_close(sid, int(raw) if raw.isdigit() else None))
         _BACKGROUND.add(task)
@@ -208,20 +208,20 @@ def _browser_ready() -> bool:
 
 @router.get("/api/voice/config")
 async def voice_config() -> dict:
-    """Bandeau de démo : numéro de la ligne, appel navigateur possible, clients à incarner."""
+    """Demo banner: the line's number, whether a browser call is possible, customers to play."""
     vapi_key, vapi_assistant = os.environ.get("VAPI_PUBLIC_KEY"), os.environ.get("VAPI_ASSISTANT_ID")
     vapi = {"public_key": vapi_key, "assistant_id": vapi_assistant} if vapi_key and vapi_assistant else None
     return {
-        "numero": os.environ.get("TWILIO_VOICE_NUMBER") or os.environ.get("VAPI_PHONE_NUMBER") or None,
-        "navigateur": _browser_ready() or vapi is not None,
-        "vapi": vapi,  # appel navigateur par Vapi (clé publique, faite pour le navigateur)
-        "clients_exemples": [{"nom": c["nom"], "site": c["site"]} for c in demo_clients()[:3]],
+        "number": os.environ.get("TWILIO_VOICE_NUMBER") or os.environ.get("VAPI_PHONE_NUMBER") or None,
+        "browser": _browser_ready() or vapi is not None,
+        "vapi": vapi,  # browser call through Vapi (public key, made for the browser)
+        "sample_clients": [{"name": c["name"], "site": c["site"]} for c in demo_clients()[:3]],
     }
 
 
 @router.get("/api/voice/token")
 async def voice_token() -> dict:
-    """Jeton d'une heure pour appeler la ligne depuis le navigateur (sortant seulement)."""
+    """One-hour token to call the line from the browser (outgoing only)."""
     if not _browser_ready():
         raise HTTPException(status_code=503, detail="browser calling is not configured")
     env = {k: os.environ[k] for k in _BROWSER_VARS}

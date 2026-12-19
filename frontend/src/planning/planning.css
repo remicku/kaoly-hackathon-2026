@@ -1,21 +1,21 @@
-/* Planning page. Layout from index.css (vue, liste-tete, fil); prefix pl-. */
+/* Planning page. Layout from index.css (view, list-head, thread); prefix pl-. */
 
-.pl-jours button {
+.pl-days button {
   padding: 0 4px;
   white-space: nowrap;
   font-size: 12.5px;
 }
 
-.pl-filtre {
+.pl-filter {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--encre-2);
+  color: var(--ink-2);
   font-size: 13px;
   cursor: pointer;
 }
 
-.pl-alerte {
+.pl-alert {
   margin-block: 0;
   padding: 10px 14px;
   border-left: 4px solid #e9b308;
@@ -25,30 +25,30 @@
   font-weight: 600;
 }
 
-.pl-grille {
+.pl-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
-.pl-bloc {
+.pl-block {
   display: grid;
   align-content: start;
   gap: 10px;
   padding: 14px 16px;
-  border: 1px solid var(--trait);
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface);
-  box-shadow: var(--ombre);
+  box-shadow: var(--shadow);
 }
 
-.pl-bloc h3 {
+.pl-block h3 {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
 
-.pl-bloc dl {
+.pl-block dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 14px;
@@ -56,11 +56,11 @@
   font-size: 14px;
 }
 
-.pl-bloc dt {
-  color: var(--encre-2);
+.pl-block dt {
+  color: var(--ink-2);
 }
 
-.pl-bloc dd {
+.pl-block dd {
   margin: 0;
 }
 
@@ -70,11 +70,11 @@
 
 .pl-muted {
   margin: 0;
-  color: var(--encre-2);
+  color: var(--ink-2);
   font-size: 14px;
 }
 
-.pl-rouge {
+.pl-red {
   color: #b42318;
   font-weight: 600;
 }
@@ -84,7 +84,7 @@
   font-size: 14px;
 }
 
-.pl-etat {
+.pl-state {
   margin: 0;
   padding: 6px 10px;
   border-radius: 6px;
@@ -92,28 +92,28 @@
   font-weight: 600;
 }
 
-.pl-etat-received,
-.pl-etat-in_van {
+.pl-state-received,
+.pl-state-in_van {
   background: #e6f4ea;
   color: #1e6b3a;
 }
 
-.pl-etat-in_warehouse {
+.pl-state-in_warehouse {
   background: #fdf3d7;
   color: #7a5a00;
 }
 
-.pl-etat-missing {
+.pl-state-missing {
   background: #fdecea;
   color: #b42318;
 }
 
 @media (max-width: 1100px) {
-  .pl-grille {
+  .pl-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.pl-pied {
+.pl-foot {
   padding: 12px 16px 20px;
 }

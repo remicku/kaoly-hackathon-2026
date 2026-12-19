@@ -14,7 +14,7 @@ from backend.agent.callbacks import router as callbacks_router
 from backend.agent.vapi import router as vapi_router
 from backend.agent.voice import router as voice_router
 from backend.agent.whatsapp import router as whatsapp_router
-from backend.api import cockpit, relances
+from backend.api import cockpit, auto_send
 from backend.api.agent import router as agent_router
 from backend.api.brief import router as brief_router
 from backend.api.clients import router as clients_router
@@ -35,22 +35,22 @@ async def lifespan(_: FastAPI):
     await asyncio.to_thread(get_data)  # load the CSVs once at startup, not on the first visitor's request
     state.load()  # call-backs, sent messages, quotes… kept on the volume between deployments (STATE_DIR)
     await asyncio.to_thread(cockpit.warm)  # morning queues (invoices, collection, renewals)
-    lots = asyncio.create_task(relances.boucle())  # payment reminders go out on their own, in batches
-    sauvegarde = asyncio.create_task(state.autosave())
+    batches = asyncio.create_task(auto_send.loop())  # automatic messages go out on their own, in batches
+    saving = asyncio.create_task(state.autosave())
     yield
-    lots.cancel()
-    sauvegarde.cancel()
+    batches.cancel()
+    saving.cancel()
     state.save(force=True)
 
 
-async def _activite(request: Request) -> None:
-    """Une requête faite par la page de l'app dans un navigateur (pas un robot, un webhook ou le health check) :
-    quelqu'un l'utilise, les messages automatiques peuvent partir (backend/api/relances.py)."""
+async def _activity(request: Request) -> None:
+    """A request made by the app's page in a browser (not a robot, a webhook or the health check): someone is
+    using the app, so automatic messages may go out (backend/api/auto_send.py)."""
     if request.headers.get("sec-fetch-site") == "same-origin":
-        relances.signaler_activite()
+        auto_send.record_activity()
 
 
-app = FastAPI(title="Brévane 2.0", lifespan=lifespan, dependencies=[Depends(_activite)])
+app = FastAPI(title="Brévane 2.0", lifespan=lifespan, dependencies=[Depends(_activity)])
 
 
 @app.get("/api/health")
@@ -74,7 +74,7 @@ app.include_router(planning_router)
 app.include_router(compliance_router)
 app.include_router(whatsapp_router)
 app.include_router(cockpit.router)
-app.include_router(relances.router)
+app.include_router(auto_send.router)
 app.include_router(callbacks_router)
 app.include_router(voice_router)
 app.include_router(vapi_router)

@@ -1,4 +1,4 @@
-"""Facture détaillée : son total est exactement le montant attendu de chaque action de la file factures."""
+"""Detailed invoice: its total is exactly the expected amount of every action of the invoices queue."""
 from datetime import date
 
 from backend import config
@@ -13,22 +13,22 @@ def test_every_invoice_matches_the_queue_amount(data):
     for a in acts:
         f = build_invoice(data, a.sources["intervention"], KB)
         assert f is not None, a.id
-        assert abs(f.total_ht - a.montant_eur) < 0.01, (a.id, f.total_ht, a.montant_eur)
+        assert abs(f.total_excl_vat - a.amount_eur) < 0.01, (a.id, f.total_excl_vat, a.amount_eur)
         assert f.client.id == a.client.id
 
 
 def test_included_lines_are_zero_and_named(data):
     acts = billing_actions(data, KB)
-    confort = next(a for a in acts if a.raison.startswith("Confort plan"))
-    f = build_invoice(data, confort.sources["intervention"], KB)
-    inclus = [l for l in f.lignes if l.total_ht == 0]
-    assert inclus and all("Confort contract" in l.libelle for l in inclus)
+    confort_contract = next(a for a in acts if a.reason.startswith("Confort plan"))
+    f = build_invoice(data, confort_contract.sources["intervention"], KB)
+    included = [l for l in f.lines if l.total_excl_vat == 0]
+    assert included and all("Confort contract" in l.label for l in included)
 
 
 def test_vat_and_due_date(data):
     a = billing_actions(data, KB)[0]
     f = build_invoice(data, a.sources["intervention"], KB)
-    assert f.total_ttc == round(f.total_ht * 1.2, 2) and (f.echeance - f.date_facture).days == 30
+    assert f.total_incl_vat == round(f.total_excl_vat * 1.2, 2) and (f.due_date - f.invoice_date).days == 30
 
 
 def test_unknown_reference(data):
@@ -40,6 +40,6 @@ def test_invoice_page(client):
 
     a = billing_actions(get_data(), config.TODAY)[0]
     ref = a.sources["intervention"]
-    r = client.get(f"/facture/{ref}")
-    assert r.status_code == 200 and "Invoice" in r.text and a.client.nom.split()[0] in r.text
-    assert client.get("/facture/NOPE").status_code == 404
+    r = client.get(f"/invoice/{ref}")
+    assert r.status_code == 200 and "Invoice" in r.text and a.client.name.split()[0] in r.text
+    assert client.get("/invoice/NOPE").status_code == 404

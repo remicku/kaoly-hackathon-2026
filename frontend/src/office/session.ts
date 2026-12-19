@@ -1,4 +1,4 @@
-// Identifiant de conversation côté navigateur (une conversation = une session de l'agent).
+// Conversation id on the browser side (one conversation = one agent session).
 export function newSessionId(prefix: string): string {
   const rnd =
     typeof crypto !== "undefined" && "randomUUID" in crypto

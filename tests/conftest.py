@@ -20,7 +20,7 @@ def client():
 
 @pytest.fixture
 def isolated_stores(monkeypatch):
-    """Devis et messages créés par le test ne fuient pas dans la file ADV ni l'historique des autres tests."""
+    """Quotes and messages created by a test don't leak into the sales admin queue or the other tests' history."""
     from backend import outbox
     from backend.engine import quotes
 

@@ -3,38 +3,38 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, get, post } from '../api'
 import { formatEur } from '../format'
-import { FILE_LABELS } from '../labels'
+import { QUEUE_LABELS } from '../labels'
 import { Link } from '../router'
-import type { FileAction, OutboxMessage } from '../types'
-import { Squelette, Vide } from '../ui'
+import type { QueueName, OutboxMessage } from '../types'
+import { Skeleton, Empty } from '../ui'
 import './brief.css'
 
-type Ligne = { titre: string; nb?: number; montant_eur: number | null; unite?: string | null; lien: string }
-type Risque = Ligne & { type: string; detail: string }
-type File = { file: FileAction; nb: number; montant_eur: number; auto?: number; lien: string }
+type Row = { title: string; count?: number; amount_eur: number | null; unit?: string | null; link: string }
+type Risk = Row & { type: string; detail: string }
+type QueueRow = { queue: QueueName; count: number; amount_eur: number; auto?: number; link: string }
 type Brief = {
-  objet: string
-  donnees: {
+  subject: string
+  figures: {
     kpis: {
-      appels_ia: number
-      a_rappeler: number
-      messages_envoyes: number
-      relances_auto: number
+      ai_calls: number
+      to_call_back: number
+      messages_sent: number
+      auto_messages: number
       decisions: number
-      a_encaisser_eur: number
-      factures_en_retard: number
+      to_collect_eur: number
+      overdue_invoices: number
     }
-    decisions: Ligne[]
-    risques: Risque[]
-    files: File[]
-    relance_auto: boolean
+    decisions: Row[]
+    risks: Risk[]
+    queues: QueueRow[]
+    auto_send: boolean
   }
 }
 
-const TEINTE: Record<string, string> = {
-  'Part missing': 'br-t-rouge',
+const TINT: Record<string, string> = {
+  'Part missing': 'br-t-red',
   'Overdue invoice': 'br-t-orange',
-  'Contract expiring': 'br-t-bleu',
+  'Contract expiring': 'br-t-blue',
   'Invoice deadline': 'br-t-violet',
 }
 
@@ -42,123 +42,123 @@ const n = (x: number) => x.toLocaleString('en-US')
 
 export default function BriefPage({ onSent }: { onSent?: () => void }) {
   const [brief, setBrief] = useState<Brief | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'load' | 'send' | null>('load')
-  const [envoi, setEnvoi] = useState<OutboxMessage | null>(null)
+  const [sendResult, setSendResult] = useState<OutboxMessage | null>(null)
 
-  const charger = useCallback(() => {
+  const load = useCallback(() => {
     setBusy('load')
-    setErreur(null)
+    setError(null)
     get<Brief>('/api/brief')
       .then(setBrief)
-      .catch((e: Error) => setErreur(e.message))
+      .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(null))
   }, [])
 
-  useEffect(charger, [charger])
+  useEffect(load, [load])
 
-  const envoyer = async () => {
+  const send = async () => {
     setBusy('send')
-    setErreur(null)
-    setEnvoi(null)
+    setError(null)
+    setSendResult(null)
     try {
-      setEnvoi(await post<OutboxMessage>('/api/brief/send'))
+      setSendResult(await post<OutboxMessage>('/api/brief/send'))
       onSent?.()
     } catch (e) {
-      setErreur(e instanceof ApiError ? e.message : 'The brief could not be sent.')
+      setError(e instanceof ApiError ? e.message : 'The brief could not be sent.')
     } finally {
       setBusy(null)
     }
   }
 
-  const d = brief?.donnees
+  const d = brief?.figures
 
   return (
-    <div className="fil">
-      <header className="fil-tete">
-        <div className="fil-titres">
+    <div className="thread">
+      <header className="thread-head">
+        <div className="thread-titles">
           <h1>Morning brief</h1>
-          <p className="fil-sous">
-            <span>{brief ? brief.objet.replace('Morning brief · ', '') : 'For management, every morning at 8 a.m.'}</span>
+          <p className="thread-sub">
+            <span>{brief ? brief.subject.replace('Morning brief · ', '') : 'For management, every morning at 8 a.m.'}</span>
             <span className="tag">Computed by the engine, no AI</span>
           </p>
         </div>
-        <div className="fil-actions">
-          <button type="button" className="btn" onClick={charger} disabled={busy !== null}>
+        <div className="thread-actions">
+          <button type="button" className="btn" onClick={load} disabled={busy !== null}>
             {busy === 'load' ? 'Refreshing…' : 'Refresh'}
           </button>
-          <button type="button" className="btn btn-primaire" onClick={envoyer} disabled={busy !== null || !brief}>
+          <button type="button" className="btn btn-primary" onClick={send} disabled={busy !== null || !brief}>
             {busy === 'send' ? 'Sending…' : 'Send to management'}
           </button>
         </div>
       </header>
 
-      <div className="fil-corps br-corps">
-        {envoi && (
-          <p className={`br-resultat ${envoi.livre ? 'br-ok' : 'br-ko'}`} role="status">
-            {envoi.livre
-              ? `Sent. Demo mode: delivered to ${envoi.destinataire_demo}, not to ${envoi.destinataire_prevu}.`
-              : `Not sent: ${envoi.erreur}.`}
+      <div className="thread-body br-body">
+        {sendResult && (
+          <p className={`br-result ${sendResult.delivered ? 'br-ok' : 'br-ko'}`} role="status">
+            {sendResult.delivered
+              ? `Sent. Demo mode: delivered to ${sendResult.demo_recipient}, not to ${sendResult.intended_recipient}.`
+              : `Not sent: ${sendResult.error}.`}
           </p>
         )}
-        {erreur && (
-          <p className="br-resultat br-ko" role="alert">
-            {erreur}
+        {error && (
+          <p className="br-result br-ko" role="alert">
+            {error}
           </p>
         )}
 
         {!d && busy === 'load' ? (
-          <Squelette />
+          <Skeleton />
         ) : !d ? (
-          <Vide titre="The brief could not be computed">Try Refresh in a moment.</Vide>
+          <Empty title="The brief could not be computed">Try Refresh in a moment.</Empty>
         ) : (
           <>
             <div className="br-kpis">
               <Kpi
                 label="Calls taken by the AI"
-                valeur={n(d.kpis.appels_ia)}
-                sous={d.kpis.a_rappeler ? `${n(d.kpis.a_rappeler)} to call back` : 'last 24 hours'}
-                lien="/rappels"
+                value={n(d.kpis.ai_calls)}
+                sub={d.kpis.to_call_back ? `${n(d.kpis.to_call_back)} to call back` : 'last 24 hours'}
+                link="/callbacks"
               />
               <Kpi
                 label="Messages sent"
-                valeur={n(d.kpis.messages_envoyes)}
-                sous={d.relance_auto ? `${n(d.kpis.relances_auto)} automatic reminders` : 'last 24 hours'}
-                lien="/envoyes"
+                value={n(d.kpis.messages_sent)}
+                sub={d.auto_send ? `${n(d.kpis.auto_messages)} automatic reminders` : 'last 24 hours'}
+                link="/sent"
               />
               <Kpi
                 label="Waiting for a decision"
-                valeur={n(d.kpis.decisions)}
-                sous="formal notices, large quotes, call-backs"
+                value={n(d.kpis.decisions)}
+                sub="formal notices, large quotes, call-backs"
                 accent={d.kpis.decisions > 0}
               />
               <Kpi
                 label="Overdue to collect"
-                valeur={formatEur(d.kpis.a_encaisser_eur, true)}
-                sous={`${n(d.kpis.factures_en_retard)} invoices, incl. VAT`}
-                lien="/travail/recouvrement"
+                value={formatEur(d.kpis.to_collect_eur, true)}
+                sub={`${n(d.kpis.overdue_invoices)} invoices, incl. VAT`}
+                link="/work/collection"
               />
             </div>
 
-            <div className="br-grille">
-              <section className="br-carte">
+            <div className="br-grid">
+              <section className="br-card">
                 <h2>Today's risks</h2>
-                {d.risques.length === 0 ? (
-                  <p className="br-vide">No particular risk this morning.</p>
+                {d.risks.length === 0 ? (
+                  <p className="br-empty">No particular risk this morning.</p>
                 ) : (
-                  <ul className="br-lignes">
-                    {d.risques.map((r, i) => (
+                  <ul className="br-rows">
+                    {d.risks.map((r, i) => (
                       <li key={i}>
-                        <Link to={r.lien} className="br-ligne">
-                          <span className={`br-type ${TEINTE[r.type] ?? ''}`}>{r.type}</span>
-                          <span className="br-ligne-corps">
-                            <strong>{r.titre}</strong>
+                        <Link to={r.link} className="br-row">
+                          <span className={`br-type ${TINT[r.type] ?? ''}`}>{r.type}</span>
+                          <span className="br-row-body">
+                            <strong>{r.title}</strong>
                             <span>{r.detail}</span>
                           </span>
-                          {r.montant_eur !== null && (
-                            <span className="br-montant">
-                              {formatEur(r.montant_eur, true)}
-                              {r.unite && <small>{r.unite}</small>}
+                          {r.amount_eur !== null && (
+                            <span className="br-amount">
+                              {formatEur(r.amount_eur, true)}
+                              {r.unit && <small>{r.unit}</small>}
                             </span>
                           )}
                         </Link>
@@ -168,24 +168,24 @@ export default function BriefPage({ onSent }: { onSent?: () => void }) {
                 )}
               </section>
 
-              <div className="br-colonne">
-                <section className="br-carte">
+              <div className="br-column">
+                <section className="br-card">
                   <h2>Waiting for a human</h2>
                   {d.decisions.length === 0 ? (
-                    <p className="br-vide">Nothing waits for a decision.</p>
+                    <p className="br-empty">Nothing waits for a decision.</p>
                   ) : (
-                    <ul className="br-lignes">
+                    <ul className="br-rows">
                       {d.decisions.map((x) => (
-                        <li key={x.titre}>
-                          <Link to={x.lien} className="br-ligne">
-                            <span className="br-nombre">{n(x.nb ?? 0)}</span>
-                            <span className="br-ligne-corps">
-                              <strong>{x.titre}</strong>
+                        <li key={x.title}>
+                          <Link to={x.link} className="br-row">
+                            <span className="br-number">{n(x.count ?? 0)}</span>
+                            <span className="br-row-body">
+                              <strong>{x.title}</strong>
                             </span>
-                            {x.montant_eur !== null && (
-                              <span className="br-montant">
-                                {formatEur(x.montant_eur, true)}
-                                {x.unite && <small>{x.unite}</small>}
+                            {x.amount_eur !== null && (
+                              <span className="br-amount">
+                                {formatEur(x.amount_eur, true)}
+                                {x.unit && <small>{x.unit}</small>}
                               </span>
                             )}
                           </Link>
@@ -195,20 +195,20 @@ export default function BriefPage({ onSent }: { onSent?: () => void }) {
                   )}
                 </section>
 
-                <section className="br-carte">
+                <section className="br-card">
                   <h2>This morning's queues</h2>
-                  <ul className="br-lignes">
-                    {d.files.map((f) => (
-                      <li key={f.file}>
-                        <Link to={f.lien} className="br-ligne">
-                          <span className="br-nombre">{n(f.nb + (f.auto ?? 0))}</span>
-                          <span className="br-ligne-corps">
-                            <strong>{FILE_LABELS[f.file]}</strong>
+                  <ul className="br-rows">
+                    {d.queues.map((f) => (
+                      <li key={f.queue}>
+                        <Link to={f.link} className="br-row">
+                          <span className="br-number">{n(f.count + (f.auto ?? 0))}</span>
+                          <span className="br-row-body">
+                            <strong>{QUEUE_LABELS[f.queue]}</strong>
                             <span>
-                              {f.auto ? `${n(f.auto)} handled automatically` : `${n(f.nb)} for the team`}
+                              {f.auto ? `${n(f.auto)} handled automatically` : `${n(f.count)} for the team`}
                             </span>
                           </span>
-                          {f.montant_eur > 0 && <span className="br-montant">{formatEur(f.montant_eur, true)}</span>}
+                          {f.amount_eur > 0 && <span className="br-amount">{formatEur(f.amount_eur, true)}</span>}
                         </Link>
                       </li>
                     ))}
@@ -217,7 +217,7 @@ export default function BriefPage({ onSent }: { onSent?: () => void }) {
               </div>
             </div>
 
-            <Realite />
+            <Reality />
 
             <p className="br-note">
               Sent to management every morning at 8 a.m. Every figure comes from the rules engine, the call-backs and
@@ -230,48 +230,48 @@ export default function BriefPage({ onSent }: { onSent?: () => void }) {
   )
 }
 
-type Affirmation = {
-  qui: string
+type Claim = {
+  who: string
   source: string
-  citation: string
-  mesure: string
+  quote: string
+  measured: string
   detail: string
   verdict: 'wrong' | 'confirmed' | 'overstated'
 }
 
-const VERDICT: Record<Affirmation['verdict'], { label: string; teinte: string }> = {
-  wrong: { label: 'Wrong', teinte: 'br-t-rouge' },
-  overstated: { label: 'Overstated', teinte: 'br-t-orange' },
-  confirmed: { label: 'Confirmed', teinte: 'br-t-bleu' },
+const VERDICT: Record<Claim['verdict'], { label: string; tint: string }> = {
+  wrong: { label: 'Wrong', tint: 'br-t-red' },
+  overstated: { label: 'Overstated', tint: 'br-t-orange' },
+  confirmed: { label: 'Confirmed', tint: 'br-t-blue' },
 }
 
 // What managers said in their interviews, against the figure the engine recomputes from the raw files.
-function Realite() {
-  const [rows, setRows] = useState<Affirmation[] | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
+function Reality() {
+  const [rows, setRows] = useState<Claim[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    get<Affirmation[]>('/api/brief/reality')
+    get<Claim[]>('/api/brief/reality')
       .then(setRows)
-      .catch((e: Error) => setErreur(e.message))
+      .catch((e: Error) => setError(e.message))
   }, [])
 
-  if (erreur) return <p className="br-resultat br-ko">{erreur}</p>
+  if (error) return <p className="br-result br-ko">{error}</p>
   if (!rows) return null
   return (
-    <section className="br-carte br-realite">
+    <section className="br-card br-reality">
       <h2>What people say vs what the data shows</h2>
-      <ul className="br-lignes">
+      <ul className="br-rows">
         {rows.map((r) => (
-          <li key={r.citation} className="br-ligne br-affirmation">
-            <span className={`br-type ${VERDICT[r.verdict].teinte}`}>{VERDICT[r.verdict].label}</span>
-            <span className="br-ligne-corps">
-              <strong>“{r.citation}”</strong>
+          <li key={r.quote} className="br-row br-claim">
+            <span className={`br-type ${VERDICT[r.verdict].tint}`}>{VERDICT[r.verdict].label}</span>
+            <span className="br-row-body">
+              <strong>“{r.quote}”</strong>
               <span>
-                {r.qui}, interview · {r.detail}
+                {r.who}, interview · {r.detail}
               </span>
             </span>
-            <span className="br-montant">{r.mesure}</span>
+            <span className="br-amount">{r.measured}</span>
           </li>
         ))}
       </ul>
@@ -279,19 +279,19 @@ function Realite() {
   )
 }
 
-function Kpi({ label, valeur, sous, lien, accent }: { label: string; valeur: string; sous: string; lien?: string; accent?: boolean }) {
-  const corps = (
+function Kpi({ label, value, sub, link, accent }: { label: string; value: string; sub: string; link?: string; accent?: boolean }) {
+  const body = (
     <>
       <span className="br-kpi-label">{label}</span>
-      <span className="br-kpi-valeur">{valeur}</span>
-      <span className="br-kpi-sous">{sous}</span>
+      <span className="br-kpi-value">{value}</span>
+      <span className="br-kpi-sub">{sub}</span>
     </>
   )
-  return lien ? (
-    <Link to={lien} className={`br-kpi${accent ? ' br-kpi-accent' : ''}`}>
-      {corps}
+  return link ? (
+    <Link to={link} className={`br-kpi${accent ? ' br-kpi-accent' : ''}`}>
+      {body}
     </Link>
   ) : (
-    <div className={`br-kpi${accent ? ' br-kpi-accent' : ''}`}>{corps}</div>
+    <div className={`br-kpi${accent ? ' br-kpi-accent' : ''}`}>{body}</div>
   )
 }

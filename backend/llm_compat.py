@@ -130,7 +130,7 @@ async def _chat(messages: list[dict], tools: list[dict] | None = None, max_token
         return {"content": msg.get("content") or "", "tool_calls": msg.get("tool_calls") or [],
                 "finish_reason": choice.get("finish_reason") or "stop", "provider": p.id}
     log.warning("llm_compat: all providers failed: %s", errors)
-    raise LLMUnavailable("; ".join(errors) or "aucun fournisseur configuré")
+    raise LLMUnavailable("; ".join(errors) or "no provider configured")
 
 
 def tool_schemas(tools: list) -> list[dict]:
@@ -175,9 +175,9 @@ async def run_tools(system: str, messages: list[dict], tools: list, max_iteratio
                 tool = by_name[name]
                 out = await tool.call(args if isinstance(args, dict) else {})
             except KeyError:
-                out = json.dumps({"erreur": f"outil inconnu : {name}"}, ensure_ascii=False)
+                out = json.dumps({"error": f"unknown tool: {name}"}, ensure_ascii=False)
             except Exception as e:  # bad arguments from the model: tell it, let it correct itself
-                out = json.dumps({"erreur": f"appel invalide ({type(e).__name__}) : {e}"[:300]}, ensure_ascii=False)
+                out = json.dumps({"error": f"invalid call ({type(e).__name__}): {e}"[:300]}, ensure_ascii=False)
             new.append({"role": "tool", "tool_call_id": tc["id"], "content": out if isinstance(out, str) else str(out)})
     return "", "max_iterations", new
 

@@ -1,7 +1,7 @@
-// Briques d'interface partagées par toutes les boîtes (liste à gauche, fil de lecture à droite).
+// Interface pieces shared by every inbox (list on the left, reading pane on the right).
 import type { ReactNode } from 'react'
 
-const TEINTES = [
+const TINTS = [
   ['#dce9f1', '#1f4f66'],
   ['#e5e0f3', '#4a3a7a'],
   ['#f3e3d6', '#7a4a22'],
@@ -10,33 +10,33 @@ const TEINTES = [
   ['#e6e9d5', '#4f5a1f'],
 ]
 
-function initiales(nom: string): string {
-  const mots = nom.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)
-  if (mots.length === 0) return '?'
-  return (mots[0][0] + (mots[1]?.[0] ?? '')).toUpperCase()
+function initials(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  return (words[0][0] + (words[1]?.[0] ?? '')).toUpperCase()
 }
 
-export function Avatar({ nom, taille = 32 }: { nom: string; taille?: number }) {
+export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   let h = 0
-  for (const c of nom) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  const [fond, encre] = TEINTES[h % TEINTES.length]
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  const [bg, ink] = TINTS[h % TINTS.length]
   return (
     <span
       className="avatar"
       aria-hidden="true"
-      style={{ width: taille, height: taille, background: fond, color: encre, fontSize: taille * 0.38 }}
+      style={{ width: size, height: size, background: bg, color: ink, fontSize: size * 0.38 }}
     >
-      {initiales(nom)}
+      {initials(name)}
     </span>
   )
 }
 
-export function Squelette() {
+export function Skeleton() {
   return (
     <div className="squelette" aria-label="Loading">
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="squelette-ligne">
-          <span className="sq sq-rond" />
+        <div key={i} className="skeleton-row">
+          <span className="sq sq-round" />
           <span className="sq-col">
             <span className="sq" style={{ width: '55%' }} />
             <span className="sq" style={{ width: '85%' }} />
@@ -47,65 +47,65 @@ export function Squelette() {
   )
 }
 
-export function Vide({ titre, children }: { titre: string; children?: ReactNode }) {
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="vide">
-      <p className="vide-titre">{titre}</p>
-      {children && <p className="vide-texte">{children}</p>}
+    <div className="empty">
+      <p className="empty-title">{title}</p>
+      {children && <p className="empty-text">{children}</p>}
     </div>
   )
 }
 
-type Ligne = {
+type Row = {
   id: string
-  nom: string
-  quand?: string
-  objet: string
-  extrait?: string | null
-  etiquettes?: ReactNode
-  fort?: boolean
+  name: string
+  relativeTime?: string
+  subject: string
+  excerpt?: string | null
+  labels?: ReactNode
+  bold?: boolean
 }
 
-/** Une ligne de boîte de réception façon Front. */
-export function LigneBoite({ l, active, onClick }: { l: Ligne; active: boolean; onClick: () => void }) {
+/** One inbox row, Front style. */
+export function InboxRow({ l, active, onClick }: { l: Row; active: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
-      className={`ligne${active ? ' ligne-active' : ''}${l.fort ? ' ligne-forte' : ''}`}
+      className={`row${active ? ' row-active' : ''}${l.bold ? ' row-bold' : ''}`}
       aria-current={active ? 'true' : undefined}
       onClick={onClick}
     >
-      <Avatar nom={l.nom} />
-      <span className="ligne-corps">
-        <span className="ligne-haut">
-          <span className="ligne-nom">{l.nom}</span>
-          {l.quand && <span className="ligne-quand">{l.quand}</span>}
+      <Avatar name={l.name} />
+      <span className="row-body">
+        <span className="row-top">
+          <span className="row-name">{l.name}</span>
+          {l.relativeTime && <span className="row-when">{l.relativeTime}</span>}
         </span>
-        <span className="ligne-objet">{l.objet}</span>
-        {l.extrait && <span className="ligne-extrait">{l.extrait}</span>}
-        {l.etiquettes && <span className="ligne-etiquettes">{l.etiquettes}</span>}
+        <span className="row-subject">{l.subject}</span>
+        {l.excerpt && <span className="row-excerpt">{l.excerpt}</span>}
+        {l.labels && <span className="row-labels">{l.labels}</span>}
       </span>
     </button>
   )
 }
 
-/** Liste + fil de lecture. Sur petit écran, l'un ou l'autre selon qu'un élément est ouvert. */
-export function Vue({
-  ouvert,
-  liste,
+/** List + reading pane. On a small screen, one or the other depending on whether an item is open. */
+export function View({
+  open,
+  list,
   detail,
-  onRetour,
+  onBack,
 }: {
-  ouvert: boolean
-  liste: ReactNode
+  open: boolean
+  list: ReactNode
   detail: ReactNode
-  onRetour: () => void
+  onBack: () => void
 }) {
   return (
-    <div className={`vue${ouvert ? ' vue-ouverte' : ''}`}>
-      <section className="volet-liste">{liste}</section>
-      <section className="volet-detail">
-        <button type="button" className="retour" onClick={onRetour}>
+    <div className={`view${open ? ' view-open' : ''}`}>
+      <section className="pane-list">{list}</section>
+      <section className="pane-detail">
+        <button type="button" className="back" onClick={onBack}>
           Back to the list
         </button>
         {detail}

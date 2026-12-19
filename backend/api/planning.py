@@ -1,8 +1,8 @@
-"""Planning de la semaine (interventions planifiées) : visites par jour, technicien, état de la pièce attendue.
+"""The week's planning (planned visits): visits by day, technician, state of the expected part.
 
-Pour le dispatch : chaque visite dit si sa pièce est reçue, déjà dans la camionnette du technicien, disponible au
-magasin de l'agence (à charger) ou introuvable (à commander), et si le technicien est absent ce jour-là
-(planning RH). Tout vient des fichiers ; aucun texte généré.
+For dispatch: each visit says whether its part was received, is already in the technician's van, is available in
+the branch warehouse (to load) or is nowhere to be found (to order), and whether the technician is away that day
+(HR planning). Everything comes from the files; no generated text.
 """
 import csv
 import functools
@@ -48,7 +48,7 @@ def _vans() -> dict[tuple[str, str], int]:
     return {(r["technicien"], r["ref"]): int(r["quantite"] or 0) for r in _rows("stock/stock_vehicules.csv")}
 
 
-def _piece(r: dict, site: str) -> dict | None:
+def _part(r: dict, site: str) -> dict | None:
     ref = r["piece_attendue"]
     if not ref:
         return None
@@ -56,15 +56,15 @@ def _piece(r: dict, site: str) -> dict | None:
     van = _vans().get((r["technicien"], ref), 0)
     stock = _warehouse().get(ref, {}).get(site, 0)
     if r["statut"] != "en_attente_piece":
-        etat = "received"
+        state = "received"
     elif van > 0:
-        etat = "in_van"
+        state = "in_van"
     elif stock > 0:
-        etat = "in_warehouse"
+        state = "in_warehouse"
     else:
-        etat = "missing"
-    return {"ref": ref, "libelle": d.cat.get(ref, {}).get("libelle") or ref, "etat": etat,
-            "en_camion": van, "au_magasin": stock}
+        state = "missing"
+    return {"ref": ref, "label": d.cat.get(ref, {}).get("libelle") or ref, "state": state,
+            "in_van": van, "in_warehouse": stock}
 
 
 def _visit(r: dict) -> dict:
@@ -73,40 +73,40 @@ def _visit(r: dict) -> dict:
     tech = _staff().get(r["technicien"], {})
     absence = _absences().get((r["date_prevue"], r["technicien"]))
     e = d.eq.get(r["equipement_id"]) if r["equipement_id"] else None
-    piece = _piece(r, site)
-    alertes = []
+    part = _part(r, site)
+    alerts = []
     if absence:
-        alertes.append(f"Technician {_ABSENCE.get(absence, absence)} that day: reassign")
-    if piece and piece["etat"] == "missing":
-        alertes.append("Part not in stock: order it or reschedule")
-    elif piece and piece["etat"] == "in_warehouse":
-        alertes.append("Part in the warehouse: load it into the van")
+        alerts.append(f"Technician {_ABSENCE.get(absence, absence)} that day: reassign")
+    if part and part["state"] == "missing":
+        alerts.append("Part not in stock: order it or reschedule")
+    elif part and part["state"] == "in_warehouse":
+        alerts.append("Part in the warehouse: load it into the van")
     return {
-        "planif_id": r["planif_id"], "date": r["date_prevue"], "creneau": r["creneau_prevu"], "site": site,
-        "client": {"id": r["client_ref"], "nom": r["client_nom"]},
-        "equipement": ({"id": e["equipement_id"], "type": e["type"], "marque": e["marque"], "modele": e["modele"]}
-                       if e else None),
-        "type": r["type"], "priorite": r["priorite"], "statut": r["statut"],
-        "technicien": {"matricule": r["technicien"],
-                       "nom": " ".join(x for x in (tech.get("prenom"), tech.get("nom")) if x) or r["technicien"],
+        "visit_id": r["planif_id"], "date": r["date_prevue"], "slot": r["creneau_prevu"], "site": site,
+        "client": {"id": r["client_ref"], "name": r["client_nom"]},
+        "equipment": ({"id": e["equipement_id"], "type": e["type"], "brand": e["marque"], "model": e["modele"]}
+                      if e else None),
+        "type": r["type"], "priority": r["priorite"], "status": r["statut"],
+        "technician": {"staff_id": r["technicien"],
+                       "name": " ".join(x for x in (tech.get("prenom"), tech.get("nom")) if x) or r["technicien"],
                        "absence": _ABSENCE.get(absence, absence) if absence else None},
-        "piece": piece, "alertes": alertes,
-        "origine": r["intervention_origine"] or None, "note": r["notes_dispatch"] or None,
+        "part": part, "alerts": alerts,
+        "origin": r["intervention_origine"] or None, "note": r["notes_dispatch"] or None,
     }
 
 
 @router.get("/api/planning")
 def planning() -> dict:
-    """Toutes les visites planifiées, triées par jour et créneau, avec un résumé par jour."""
-    visites = sorted((_visit(r) for r in get_data().planif), key=lambda v: (v["date"], v["creneau"], v["planif_id"]))
-    par_jour: dict[str, list[dict]] = {}
-    for v in visites:
-        par_jour.setdefault(v["date"], []).append(v)
-    jours = []
-    for date, vs in sorted(par_jour.items()):
-        jours.append({"date": date, "nb": len(vs), "urgentes": sum(v["priorite"] == "P1" for v in vs),
-                      "alertes": sum(bool(v["alertes"]) for v in vs),
-                      "techniciens": len({v["technicien"]["matricule"] for v in vs})})
-    etats = Counter(v["piece"]["etat"] for v in visites if v["piece"])
-    return {"aujourdhui": config.TODAY.isoformat(), "jours": jours, "visites": visites,
-            "pieces": dict(etats), "a_traiter": sum(bool(v["alertes"]) for v in visites)}
+    """Every planned visit, sorted by day and time slot, with a summary per day."""
+    visits = sorted((_visit(r) for r in get_data().planned_jobs), key=lambda v: (v["date"], v["slot"], v["visit_id"]))
+    by_day: dict[str, list[dict]] = {}
+    for v in visits:
+        by_day.setdefault(v["date"], []).append(v)
+    days = []
+    for date, vs in sorted(by_day.items()):
+        days.append({"date": date, "count": len(vs), "urgent": sum(v["priority"] == "P1" for v in vs),
+                     "alerts": sum(bool(v["alerts"]) for v in vs),
+                     "technicians": len({v["technician"]["staff_id"] for v in vs})})
+    states = Counter(v["part"]["state"] for v in visits if v["part"])
+    return {"today": config.TODAY.isoformat(), "days": days, "visits": visits,
+            "parts": dict(states), "to_handle": sum(bool(v["alerts"]) for v in visits)}

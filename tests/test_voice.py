@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from twilio.request_validator import RequestValidator
 
-from backend.agent.agent import INDISPONIBLE_MSG
+from backend.agent.agent import UNAVAILABLE_MSG
 from backend.agent import callbacks, voice
 from backend.models import AgentReply
 
@@ -17,25 +17,25 @@ SID = "CA-voice-1"
 
 @pytest.fixture
 def tw(monkeypatch, data):
-    """Routeur voix seul, file des rappels vide, agent remplacé par un double qui compte ses appels."""
+    """Voice router alone, empty call-back queue, agent replaced by a double that counts its calls."""
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
     monkeypatch.delenv("PUBLIC_URL", raising=False)
-    monkeypatch.setattr(callbacks, "RAPPELS", {})
+    monkeypatch.setattr(callbacks, "CALLBACKS", {})
     monkeypatch.setattr(voice, "_PENDING", {})
     seen = []
-    state = {"reply": AgentReply(session_id="x", reponse="Le technicien passe mercredi.", outils_appeles=[],
-                                 escalade=False), "delay": 0.0}
+    state = {"reply": AgentReply(session_id="x", answer="The technician comes on Wednesday.", tools_called=[],
+                                 escalated=False), "delay": 0.0}
 
-    async def fake_repondre(req):
+    async def fake_respond(req):
         seen.append(req)
         await asyncio.sleep(state["delay"])
         return state["reply"].model_copy(update={"session_id": req.session_id})
 
-    async def fake_rediger(system, contexte, max_tokens=2000):
-        return "Motif : panne\nRécap : plus de froid, rappeler le client."
+    async def fake_draft_text(system, context, max_tokens=2000):
+        return "Reason: breakdown\nSummary: no more cooling, call the customer back."
 
-    monkeypatch.setattr(voice, "repondre", fake_repondre)
-    monkeypatch.setattr(callbacks.llm, "rediger", fake_rediger)
+    monkeypatch.setattr(voice, "respond", fake_respond)
+    monkeypatch.setattr(callbacks.llm, "draft_text", fake_draft_text)
     app = FastAPI()
     app.include_router(voice.router)
     with TestClient(app) as client:
@@ -54,7 +54,7 @@ def _incoming(client):
 def test_unsigned_voice_webhook_is_refused(tw):
     client, seen, _ = tw
     r = client.post("/api/voice/incoming", data={"CallSid": SID, "From": "+33639987874"})
-    assert r.status_code == 403 and callbacks.RAPPELS == {}
+    assert r.status_code == 403 and callbacks.CALLBACKS == {}
 
 
 def test_incoming_greets_and_listens(tw):
@@ -62,19 +62,19 @@ def test_incoming_greets_and_listens(tw):
     r = _incoming(client)
     assert r.status_code == 200 and "Gather" in r.text and "en-US" in r.text
     assert voice.GREETING in r.text and "/api/voice/silence?n=1" in r.text
-    card = callbacks.RAPPELS[SID]
-    assert card.statut == "en_cours" and card.client.id == "CLI-10756"
+    card = callbacks.CALLBACKS[SID]
+    assert card.status == "in_progress" and card.client.id == "CLI-10756"
 
 
 def test_turn_then_reply_speaks_agent_answer(tw):
     client, seen, _ = tw
     _incoming(client)
-    r = _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Quand passe le technicien ?"})
+    r = _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "When is the technician coming?"})
     assert "/api/voice/reply" in r.text
     r = _post(client, "/api/voice/reply", {"CallSid": SID})
-    assert "Le technicien passe mercredi." in r.text and "Gather" in r.text
-    assert seen[0].canal == "telephone" and seen[0].session_id == f"voice:{SID}" and seen[0].client_id == "CLI-10756"
-    assert [x.auteur for x in callbacks.RAPPELS[SID].transcription] == ["client", "ia"]
+    assert "The technician comes on Wednesday." in r.text and "Gather" in r.text
+    assert seen[0].channel == "phone" and seen[0].session_id == f"voice:{SID}" and seen[0].client_id == "CLI-10756"
+    assert [x.speaker for x in callbacks.CALLBACKS[SID].transcription] == ["client", "ai"]
 
 
 def test_slow_agent_gets_pause_and_redirect(tw, monkeypatch):
@@ -82,10 +82,10 @@ def test_slow_agent_gets_pause_and_redirect(tw, monkeypatch):
     monkeypatch.setattr(voice, "REPLY_WAIT_S", 0.01)
     state["delay"] = 0.5
     _incoming(client)
-    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Ma facture ?"})
+    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "My invoice?"})
     r = _post(client, "/api/voice/reply", {"CallSid": SID})
     assert "Pause" in r.text and "/api/voice/reply" in r.text and "Hangup" not in r.text
-    assert len(callbacks.RAPPELS[SID].transcription) == 1
+    assert len(callbacks.CALLBACKS[SID].transcription) == 1
 
 
 def test_second_silence_hangs_up(tw):
@@ -98,23 +98,23 @@ def test_second_silence_hangs_up(tw):
 
 
 def test_ticket_keeps_the_call_going(tw):
-    """Un ticket ouvert en cours d'appel ne coupe pas : l'IA continue d'écouter, le rappel s'annonce à la fin."""
+    """A ticket opened during the call does not end it: the AI keeps listening, the call-back is announced at the end."""
     client, _, state = tw
-    state["reply"] = AgentReply(session_id="x", reponse="That must be stressful. Since when is it warm?",
-                                outils_appeles=["ouvrir_ticket"], escalade=True, ticket="TCK-9")
+    state["reply"] = AgentReply(session_id="x", answer="That must be stressful. Since when is it warm?",
+                                tools_called=["open_ticket"], escalated=True, ticket="TCK-9")
     _incoming(client)
-    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Plus de froid, c'est urgent"})
+    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "No more cooling, it's urgent"})
     r = _post(client, "/api/voice/reply", {"CallSid": SID})
     assert "Gather" in r.text and "Hangup" not in r.text
-    assert callbacks.RAPPELS[SID].ticket == "TCK-9"
+    assert callbacks.CALLBACKS[SID].ticket == "TCK-9"
 
 
 def test_agent_down_hangs_up(tw):
     client, _, state = tw
-    state["reply"] = AgentReply(session_id="x", reponse=INDISPONIBLE_MSG, outils_appeles=[],
-                                escalade=True, ticket="TCK-9")
+    state["reply"] = AgentReply(session_id="x", answer=UNAVAILABLE_MSG, tools_called=[],
+                                escalated=True, ticket="TCK-9")
     _incoming(client)
-    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Plus de froid"})
+    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "No more cooling"})
     r = _post(client, "/api/voice/reply", {"CallSid": SID})
     assert "Hangup" in r.text and "Gather" not in r.text
 
@@ -124,36 +124,36 @@ def test_status_completed_closes_card(tw):
     _incoming(client)
     r = _post(client, "/api/voice/status", {"CallSid": SID, "CallStatus": "completed", "CallDuration": "64"})
     assert r.status_code == 200
-    card = callbacks.RAPPELS[SID]
+    card = callbacks.CALLBACKS[SID]
     for _ in range(100):
         if card.recap:
             break
         time.sleep(0.02)
-    assert card.statut == "a_rappeler" and card.duree_s == 64 and card.motif == "panne"
+    assert card.status == "to_call_back" and card.duration_s == 64 and card.reason == "breakdown"
 
 
 def test_hangup_mid_reply_still_records_answer(tw):
     client, _, state = tw
     state["delay"] = 0.2
     _incoming(client)
-    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "Ma facture ?"})
+    _post(client, "/api/voice/turn", {"CallSid": SID, "SpeechResult": "My invoice?"})
     _post(client, "/api/voice/status", {"CallSid": SID, "CallStatus": "completed", "CallDuration": "12"})
-    card = callbacks.RAPPELS[SID]
+    card = callbacks.CALLBACKS[SID]
     for _ in range(100):
         if card.recap:
             break
         time.sleep(0.02)
-    assert [x.auteur for x in card.transcription] == ["client", "ia"] and card.statut == "a_rappeler"
+    assert [x.speaker for x in card.transcription] == ["client", "ai"] and card.status == "to_call_back"
 
 
 def test_replayed_turn_runs_agent_once(tw):
     client, seen, state = tw
     state["delay"] = 0.2
     _incoming(client)
-    params = {"CallSid": SID, "SpeechResult": "Quand passe le technicien ?"}
+    params = {"CallSid": SID, "SpeechResult": "When is the technician coming?"}
     _post(client, "/api/voice/turn", params)
     _post(client, "/api/voice/turn", params)
-    assert len(seen) == 1 and len(callbacks.RAPPELS[SID].transcription) == 1
+    assert len(seen) == 1 and len(callbacks.CALLBACKS[SID].transcription) == 1
 
 
 def _api_client():
@@ -163,7 +163,7 @@ def _api_client():
 
 
 VOICE_ENV = {"TWILIO_ACCOUNT_SID": "AC" + "0" * 32, "TWILIO_API_KEY_SID": "SK" + "1" * 32,
-             "TWILIO_API_KEY_SECRET": "secret-de-test-" + "x" * 32, "TWILIO_TWIML_APP_SID": "AP" + "2" * 32}
+             "TWILIO_API_KEY_SECRET": "test-secret-" + "x" * 32, "TWILIO_TWIML_APP_SID": "AP" + "2" * 32}
 
 
 def test_token_needs_config(monkeypatch):
@@ -189,8 +189,8 @@ def test_config_hides_browser_call_when_unconfigured(monkeypatch, data):
     for k in [*VOICE_ENV, "TWILIO_VOICE_NUMBER", "VAPI_PHONE_NUMBER", "VAPI_PUBLIC_KEY", "VAPI_ASSISTANT_ID"]:
         monkeypatch.delenv(k, raising=False)
     body = _api_client().get("/api/voice/config").json()
-    assert body["numero"] is None and body["navigateur"] is False and body["vapi"] is None
-    assert len(body["clients_exemples"]) == 3 and set(body["clients_exemples"][0]) == {"nom", "site"}
+    assert body["number"] is None and body["browser"] is False and body["vapi"] is None
+    assert len(body["sample_clients"]) == 3 and set(body["sample_clients"][0]) == {"name", "site"}
 
 
 def test_config_offers_vapi_browser_call(monkeypatch, data):
@@ -201,5 +201,5 @@ def test_config_offers_vapi_browser_call(monkeypatch, data):
     monkeypatch.setenv("VAPI_PUBLIC_KEY", "pub-test")
     monkeypatch.setenv("VAPI_ASSISTANT_ID", "asst-test")
     body = _api_client().get("/api/voice/config").json()
-    assert body["numero"] == "+14155550100" and body["navigateur"] is True
+    assert body["number"] == "+14155550100" and body["browser"] is True
     assert body["vapi"] == {"public_key": "pub-test", "assistant_id": "asst-test"}

@@ -1,10 +1,10 @@
-/* Morning brief page. Layout from index.css (fil); prefix br-. */
+/* Morning brief page. Layout from index.css (thread); prefix br-. */
 
-.fil-corps.br-corps > * {
+.thread-body.br-body > * {
   max-width: 1120px;
 }
 
-.br-resultat {
+.br-result {
   margin-block: 0;
   padding: 10px 14px;
   border-radius: var(--r);
@@ -22,7 +22,7 @@
   color: #b42318;
 }
 
-/* ------------------------------------------------------------ indicateurs */
+/* ------------------------------------------------------------ indicators */
 .br-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -34,11 +34,11 @@
   flex-direction: column;
   gap: 4px;
   padding: 16px 18px;
-  border: 1px solid var(--trait);
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface);
-  box-shadow: var(--ombre);
-  color: var(--encre);
+  box-shadow: var(--shadow);
+  color: var(--ink);
   text-decoration: none;
 }
 
@@ -52,12 +52,12 @@ a.br-kpi:hover {
 }
 
 .br-kpi-label {
-  color: var(--encre-2);
+  color: var(--ink-2);
   font-size: 13px;
   font-weight: 500;
 }
 
-.br-kpi-valeur {
+.br-kpi-value {
   font-size: 28px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -65,71 +65,71 @@ a.br-kpi:hover {
   line-height: 1.15;
 }
 
-.br-kpi-sous {
-  color: var(--encre-3);
+.br-kpi-sub {
+  color: var(--ink-3);
   font-size: 12.5px;
 }
 
-/* ------------------------------------------------------------ cartes */
-.br-grille {
+/* ------------------------------------------------------------ cards */
+.br-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   align-items: start;
   gap: 16px;
 }
 
-.br-colonne {
+.br-column {
   display: grid;
   gap: 16px;
 }
 
-.br-carte {
+.br-card {
   overflow: hidden;
-  border: 1px solid var(--trait);
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface);
-  box-shadow: var(--ombre);
+  box-shadow: var(--shadow);
 }
 
-.br-carte h2 {
+.br-card h2 {
   margin: 0;
   padding: 14px 18px 10px;
-  border-bottom: 1px solid var(--trait-doux);
+  border-bottom: 1px solid var(--line-soft);
   font-size: 14px;
   font-weight: 600;
 }
 
-.br-vide {
+.br-empty {
   margin: 0;
   padding: 16px 18px;
-  color: var(--encre-2);
+  color: var(--ink-2);
   font-size: 14px;
 }
 
-.br-lignes {
+.br-rows {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.br-lignes li + li {
-  border-top: 1px solid var(--trait-doux);
+.br-rows li + li {
+  border-top: 1px solid var(--line-soft);
 }
 
-.br-ligne {
+.br-row {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 11px 18px;
-  color: var(--encre);
+  color: var(--ink);
   text-decoration: none;
 }
 
-.br-ligne:hover {
-  background: var(--survol);
+.br-row:hover {
+  background: var(--hover);
 }
 
-.br-ligne-corps {
+.br-row-body {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -138,19 +138,19 @@ a.br-kpi:hover {
   font-size: 14px;
 }
 
-.br-ligne-corps strong {
+.br-row-body strong {
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.br-ligne-corps span {
-  color: var(--encre-2);
+.br-row-body span {
+  color: var(--ink-2);
   font-size: 13px;
 }
 
-.br-montant {
+.br-amount {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -160,18 +160,18 @@ a.br-kpi:hover {
   white-space: nowrap;
 }
 
-.br-montant small {
-  color: var(--encre-3);
+.br-amount small {
+  color: var(--ink-3);
   font-size: 11.5px;
   font-weight: 500;
 }
 
-.br-nombre {
+.br-number {
   min-width: 52px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: var(--accent-doux);
-  color: var(--accent-fonce);
+  background: var(--accent-soft);
+  color: var(--accent-dark);
   font-size: 14px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -183,14 +183,14 @@ a.br-kpi:hover {
   width: 118px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--trait-doux);
-  color: var(--encre-2);
+  background: var(--line-soft);
+  color: var(--ink-2);
   font-size: 11.5px;
   font-weight: 600;
   text-align: center;
 }
 
-.br-t-rouge {
+.br-t-red {
   background: #fdecea;
   color: #b42318;
 }
@@ -200,7 +200,7 @@ a.br-kpi:hover {
   color: #9a4b00;
 }
 
-.br-t-bleu {
+.br-t-blue {
   background: #e7f1f5;
   color: #0b5870;
 }
@@ -210,41 +210,41 @@ a.br-kpi:hover {
   color: #5b3fa0;
 }
 
-.br-realite {
+.br-reality {
   margin-bottom: 18px;
 }
 
-.br-affirmation:hover {
+.br-claim:hover {
   background: none;
 }
 
-.br-affirmation .br-montant {
+.br-claim .br-amount {
   white-space: nowrap;
 }
 
-.br-affirmation .br-ligne-corps strong {
+.br-claim .br-row-body strong {
   overflow: visible;
   white-space: normal;
 }
 
 @media (max-width: 480px) {
-  .br-affirmation {
+  .br-claim {
     flex-wrap: wrap;
   }
 
-  .br-affirmation .br-ligne-corps {
+  .br-claim .br-row-body {
     flex-basis: 100%;
     order: 3;
   }
 
-  .br-affirmation .br-montant {
+  .br-claim .br-amount {
     margin-left: auto;
   }
 }
 
 .br-note {
   margin-block: 0;
-  color: var(--encre-3);
+  color: var(--ink-3);
   font-size: 13px;
 }
 
@@ -253,7 +253,7 @@ a.br-kpi:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .br-grille {
+  .br-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

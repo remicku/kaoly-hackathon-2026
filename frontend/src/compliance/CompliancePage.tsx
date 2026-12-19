@@ -1,162 +1,162 @@
 // Checks & warranties: refrigerant leak checks due (F-gas rules) and manufacturer warranty claims.
-// Same two-pane layout as the other boxes.
+// Same two-pane layout as the other inboxes.
 import { useEffect, useMemo, useState } from 'react'
 import { get } from '../api'
-import { formatDateCourte, formatEur } from '../format'
+import { formatShortDate, formatEur } from '../format'
 import { Link } from '../router'
-import { LigneBoite, Squelette, Vide, Vue } from '../ui'
+import { InboxRow, Skeleton, Empty, View } from '../ui'
 import '../planning/planning.css'
 
-type Client = { id: string; nom: string; site: string } | null
-type Controle = {
-  equipement_id: string
+type ClientInfo = { id: string; name: string; site: string } | null
+type LeakCheck = {
+  equipment_id: string
   type: string
-  marque: string | null
-  modele: string | null
-  fluide: string
+  brand: string | null
+  model: string | null
+  refrigerant: string
   charge_kg: number | null
   teq_co2: number | null
-  periodicite_mois: number | null
-  dernier_controle: string | null
-  echeance: string | null
-  jours_retard: number | null
-  statut: 'jamais' | 'en_retard'
-  sous_contrat: boolean
-  prix_controle_ht: number
-  client: NonNullable<Client>
+  interval_months: number | null
+  last_check: string | null
+  due_date: string | null
+  days_late: number | null
+  status: 'never' | 'overdue'
+  under_contract: boolean
+  check_price_excl_vat: number
+  client: NonNullable<ClientInfo>
 }
-type Garantie = {
-  demande_id: string
-  statut: 'pending' | 'accepted' | 'refused' | 'refused_late'
-  fabricant: string
-  ref_piece: string
-  piece: string
-  date_demande: string | null
-  age_jours: number | null
-  montant_reclame_ht: number
-  avoir_ht: number
+type Warranty = {
+  claim_id: string
+  status: 'pending' | 'accepted' | 'refused' | 'refused_late'
+  manufacturer: string
+  part_ref: string
+  part: string
+  requested_on: string | null
+  age_days: number | null
+  claimed_excl_vat: number
+  credit_excl_vat: number
   intervention_id: string
-  equipement: string | null
-  client: Client
+  equipment: string | null
+  client: ClientInfo
 }
-type Controles = { resume: { nb: number; jamais: number; en_retard: number; sous_contrat: number; facturable_eur: number }; items: Controle[] }
-type Garanties = {
-  resume: { nb: number; en_attente: number; en_attente_eur: number; age_median_jours: number | null; refus_hors_delai: number; perdu_hors_delai_eur: number; avoirs_eur: number }
-  items: Garantie[]
+type LeakChecks = { summary: { count: number; never: number; overdue: number; under_contract: number; billable_eur: number }; items: LeakCheck[] }
+type Warranties = {
+  summary: { count: number; pending: number; pending_eur: number; median_age_days: number | null; refused_late: number; lost_late_eur: number; credits_eur: number }
+  items: Warranty[]
 }
 
-const GAR: Record<Garantie['statut'], [string, string]> = {
-  pending: ['Pending', 'tag-validation'],
-  accepted: ['Accepted', 'tag-traite'],
-  refused: ['Refused', 'tag-erreur'],
-  refused_late: ['Refused: filed too late', 'tag-erreur'],
+const WARRANTY: Record<Warranty['status'], [string, string]> = {
+  pending: ['Pending', 'tag-approval'],
+  accepted: ['Accepted', 'tag-done'],
+  refused: ['Refused', 'tag-error'],
+  refused_late: ['Refused: filed too late', 'tag-error'],
 }
 const n = (x: number) => x.toLocaleString('en-US')
 
 export default function CompliancePage() {
-  const [onglet, setOnglet] = useState<'controles' | 'garanties'>('controles')
-  const [ctrl, setCtrl] = useState<Controles | null>(null)
-  const [gar, setGar] = useState<Garanties | null>(null)
-  const [erreur, setErreur] = useState(false)
+  const [tab, setTab] = useState<'leak_checks' | 'warranties'>('leak_checks')
+  const [ctrl, setCtrl] = useState<LeakChecks | null>(null)
+  const [warranty, setWarranty] = useState<Warranties | null>(null)
+  const [error, setError] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
 
   useEffect(() => {
-    get<Controles>('/api/controles').then(setCtrl, () => setErreur(true))
-    get<Garanties>('/api/garanties').then(setGar, () => setErreur(true))
+    get<LeakChecks>('/api/leak-checks').then(setCtrl, () => setError(true))
+    get<Warranties>('/api/warranties').then(setWarranty, () => setError(true))
   }, [])
 
-  const changer = (o: 'controles' | 'garanties') => {
-    setOnglet(o)
+  const switchTab = (o: 'leak_checks' | 'warranties') => {
+    setTab(o)
     setSel(null)
   }
-  const cSel = useMemo(() => ctrl?.items.find((x) => x.equipement_id === sel) ?? null, [ctrl, sel])
-  const gSel = useMemo(() => gar?.items.find((x) => x.demande_id === sel) ?? null, [gar, sel])
+  const checkSel = useMemo(() => ctrl?.items.find((x) => x.equipment_id === sel) ?? null, [ctrl, sel])
+  const warrantySel = useMemo(() => warranty?.items.find((x) => x.claim_id === sel) ?? null, [warranty, sel])
 
   return (
-    <Vue
-      ouvert={sel !== null}
-      onRetour={() => setSel(null)}
-      liste={
+    <View
+      open={sel !== null}
+      onBack={() => setSel(null)}
+      list={
         <>
-          <header className="liste-tete">
+          <header className="list-head">
             <h1>Checks &amp; warranties</h1>
             <div className="segments" role="tablist" aria-label="List">
-              <button type="button" role="tab" aria-selected={onglet === 'controles'} onClick={() => changer('controles')}>
-                Leak checks <span className="segments-n">{ctrl ? n(ctrl.resume.nb) : ''}</span>
+              <button type="button" role="tab" aria-selected={tab === 'leak_checks'} onClick={() => switchTab('leak_checks')}>
+                Leak checks <span className="segments-n">{ctrl ? n(ctrl.summary.count) : ''}</span>
               </button>
-              <button type="button" role="tab" aria-selected={onglet === 'garanties'} onClick={() => changer('garanties')}>
-                Warranty claims <span className="segments-n">{gar ? n(gar.resume.nb) : ''}</span>
+              <button type="button" role="tab" aria-selected={tab === 'warranties'} onClick={() => switchTab('warranties')}>
+                Warranty claims <span className="segments-n">{warranty ? n(warranty.summary.count) : ''}</span>
               </button>
             </div>
-            {onglet === 'controles' && ctrl && (
-              <p className="liste-sous">
-                {n(ctrl.resume.jamais)} never checked · {n(ctrl.resume.en_retard)} overdue ·{' '}
-                {formatEur(ctrl.resume.facturable_eur, true)} billable outside contracts
+            {tab === 'leak_checks' && ctrl && (
+              <p className="list-sub">
+                {n(ctrl.summary.never)} never checked · {n(ctrl.summary.overdue)} overdue ·{' '}
+                {formatEur(ctrl.summary.billable_eur, true)} billable outside contracts
               </p>
             )}
-            {onglet === 'garanties' && gar && (
-              <p className="liste-sous">
-                {gar.resume.en_attente} pending ({formatEur(gar.resume.en_attente_eur, true)}, median{' '}
-                {gar.resume.age_median_jours} days) · {gar.resume.refus_hors_delai} refused for filing late (
-                {formatEur(gar.resume.perdu_hors_delai_eur, true)} lost)
+            {tab === 'warranties' && warranty && (
+              <p className="list-sub">
+                {warranty.summary.pending} pending ({formatEur(warranty.summary.pending_eur, true)}, median{' '}
+                {warranty.summary.median_age_days} days) · {warranty.summary.refused_late} refused for filing late (
+                {formatEur(warranty.summary.lost_late_eur, true)} lost)
               </p>
             )}
           </header>
-          {erreur && !ctrl && !gar ? (
-            <Vide titre="This list could not be loaded">Try again in a moment.</Vide>
-          ) : onglet === 'controles' ? (
+          {error && !ctrl && !warranty ? (
+            <Empty title="This list could not be loaded">Try again in a moment.</Empty>
+          ) : tab === 'leak_checks' ? (
             !ctrl ? (
-              <Squelette />
+              <Skeleton />
             ) : (
-              <div className="liste">
+              <div className="list">
                 {ctrl.items.map((x) => (
-                  <LigneBoite
-                    key={x.equipement_id}
-                    active={x.equipement_id === sel}
-                    onClick={() => setSel(x.equipement_id)}
+                  <InboxRow
+                    key={x.equipment_id}
+                    active={x.equipment_id === sel}
+                    onClick={() => setSel(x.equipment_id)}
                     l={{
-                      id: x.equipement_id,
-                      nom: x.client.nom,
-                      quand: x.statut === 'jamais' ? 'never checked' : `${n(x.jours_retard ?? 0)} d late`,
-                      objet: `${x.type} · ${x.fluide}, ${x.teq_co2} t CO₂e`,
-                      fort: x.statut === 'jamais',
-                      etiquettes: (
+                      id: x.equipment_id,
+                      name: x.client.name,
+                      relativeTime: x.status === 'never' ? 'never checked' : `${n(x.days_late ?? 0)} d late`,
+                      subject: `${x.type} · ${x.refrigerant}, ${x.teq_co2} t CO₂e`,
+                      bold: x.status === 'never',
+                      labels: (
                         <>
                           <span className="tag">{x.client.site}</span>
-                          <span className={`tag${x.sous_contrat ? ' tag-traite' : ''}`}>
-                            {x.sous_contrat ? 'Under contract' : `${formatEur(x.prix_controle_ht)} to bill`}
+                          <span className={`tag${x.under_contract ? ' tag-done' : ''}`}>
+                            {x.under_contract ? 'Under contract' : `${formatEur(x.check_price_excl_vat)} to bill`}
                           </span>
                         </>
                       ),
                     }}
                   />
                 ))}
-                {ctrl.items.length < ctrl.resume.nb && (
-                  <p className="pl-muted pl-pied">
-                    Showing the {n(ctrl.items.length)} most urgent of {n(ctrl.resume.nb)}.
+                {ctrl.items.length < ctrl.summary.count && (
+                  <p className="pl-muted pl-foot">
+                    Showing the {n(ctrl.items.length)} most urgent of {n(ctrl.summary.count)}.
                   </p>
                 )}
               </div>
             )
-          ) : !gar ? (
-            <Squelette />
+          ) : !warranty ? (
+            <Skeleton />
           ) : (
-            <div className="liste">
-              {gar.items.map((x) => (
-                <LigneBoite
-                  key={x.demande_id}
-                  active={x.demande_id === sel}
-                  onClick={() => setSel(x.demande_id)}
+            <div className="list">
+              {warranty.items.map((x) => (
+                <InboxRow
+                  key={x.claim_id}
+                  active={x.claim_id === sel}
+                  onClick={() => setSel(x.claim_id)}
                   l={{
-                    id: x.demande_id,
-                    nom: `${x.fabricant} · ${x.piece}`,
-                    quand: x.age_jours !== null ? `${n(x.age_jours)} d` : undefined,
-                    objet: x.client ? x.client.nom : x.intervention_id,
-                    fort: x.statut === 'pending',
-                    etiquettes: (
+                    id: x.claim_id,
+                    name: `${x.manufacturer} · ${x.part}`,
+                    relativeTime: x.age_days !== null ? `${n(x.age_days)} d` : undefined,
+                    subject: x.client ? x.client.name : x.intervention_id,
+                    bold: x.status === 'pending',
+                    labels: (
                       <>
-                        <span className={`tag ${GAR[x.statut][1]}`}>{GAR[x.statut][0]}</span>
-                        <span className="tag">{formatEur(x.montant_reclame_ht)}</span>
+                        <span className={`tag ${WARRANTY[x.status][1]}`}>{WARRANTY[x.status][0]}</span>
+                        <span className="tag">{formatEur(x.claimed_excl_vat)}</span>
                       </>
                     ),
                   }}
@@ -167,67 +167,67 @@ export default function CompliancePage() {
         </>
       }
       detail={
-        onglet === 'controles' && cSel ? (
-          <DetailControle x={cSel} />
-        ) : onglet === 'garanties' && gSel ? (
-          <DetailGarantie x={gSel} />
+        tab === 'leak_checks' && checkSel ? (
+          <LeakCheckDetail x={checkSel} />
+        ) : tab === 'warranties' && warrantySel ? (
+          <WarrantyDetail x={warrantySel} />
         ) : (
-          <Vide titre="Nothing open">Pick a line on the left.</Vide>
+          <Empty title="Nothing open">Pick a line on the left.</Empty>
         )
       }
     />
   )
 }
 
-function DetailControle({ x }: { x: Controle }) {
+function LeakCheckDetail({ x }: { x: LeakCheck }) {
   return (
-    <div className="fil">
-      <header className="fil-tete">
-        <div className="fil-titres">
-          <h1>{x.client.nom}</h1>
-          <p className="fil-sous">
+    <div className="thread">
+      <header className="thread-head">
+        <div className="thread-titles">
+          <h1>{x.client.name}</h1>
+          <p className="thread-sub">
             <span>
-              {x.type} {x.marque} {x.modele}
+              {x.type} {x.brand} {x.model}
             </span>
             <span className="tag">{x.client.site}</span>
-            <span className="tag tag-erreur">{x.statut === 'jamais' ? 'Never checked' : 'Check overdue'}</span>
+            <span className="tag tag-error">{x.status === 'never' ? 'Never checked' : 'Check overdue'}</span>
           </p>
         </div>
-        <div className="fil-actions">
+        <div className="thread-actions">
           <Link to={`/clients/${x.client.id}`} className="btn">
             Customer file
           </Link>
         </div>
       </header>
-      <div className="fil-corps">
-        <p className="pl-alerte">
-          {x.statut === 'jamais'
+      <div className="thread-body">
+        <p className="pl-alert">
+          {x.status === 'never'
             ? 'No leak check on record for a machine that requires one: schedule it.'
-            : `Last check on ${formatDateCourte(x.dernier_controle!)}, due on ${formatDateCourte(x.echeance!)}: schedule it.`}
+            : `Last check on ${formatShortDate(x.last_check!)}, due on ${formatShortDate(x.due_date!)}: schedule it.`}
         </p>
-        <div className="pl-grille">
-          <section className="pl-bloc">
+        <div className="pl-grid">
+          <section className="pl-block">
             <h3>Refrigerant</h3>
             <dl>
               <dt>Fluid</dt>
-              <dd>{x.fluide}</dd>
+              <dd>{x.refrigerant}</dd>
               <dt>Charge</dt>
               <dd>{x.charge_kg !== null ? `${x.charge_kg} kg` : 'unknown'}</dd>
               <dt>CO₂ equivalent</dt>
               <dd>{x.teq_co2} t</dd>
               <dt>Check every</dt>
-              <dd>{x.periodicite_mois} months</dd>
+              <dd>{x.interval_months} months</dd>
             </dl>
           </section>
-          <section className="pl-bloc">
+          <section className="pl-block">
             <h3>Billing</h3>
             <dl>
               <dt>Contract</dt>
-              <dd>{x.sous_contrat ? 'Covered by the contract' : 'No contract'}</dd>
+              <dd>{x.under_contract ? 'Covered by the contract' : 'No contract'}</dd>
               <dt>Price</dt>
-              <dd>{x.sous_contrat ? 'Included' : `${formatEur(x.prix_controle_ht)} excl. VAT`}</dd>
+              <dd>{x.under_contract ? 'Included' : `${formatEur(x.check_price_excl_vat)} excl. VAT`}</dd>
               <dt>Machine</dt>
-              <dd className="pl-data">{x.equipement_id}</dd>
+              <dd className="pl-data">{x.equipment_id}</dd>
             </dl>
           </section>
         </div>
@@ -240,58 +240,58 @@ function DetailControle({ x }: { x: Controle }) {
   )
 }
 
-function DetailGarantie({ x }: { x: Garantie }) {
-  const [libelle, teinte] = GAR[x.statut]
+function WarrantyDetail({ x }: { x: Warranty }) {
+  const [label, tint] = WARRANTY[x.status]
   return (
-    <div className="fil">
-      <header className="fil-tete">
-        <div className="fil-titres">
+    <div className="thread">
+      <header className="thread-head">
+        <div className="thread-titles">
           <h1>
-            {x.fabricant} · {x.piece}
+            {x.manufacturer} · {x.part}
           </h1>
-          <p className="fil-sous">
-            <span className={`tag ${teinte}`}>{libelle}</span>
-            {x.client && <span>{x.client.nom}</span>}
+          <p className="thread-sub">
+            <span className={`tag ${tint}`}>{label}</span>
+            {x.client && <span>{x.client.name}</span>}
             {x.client && <span className="tag">{x.client.site}</span>}
           </p>
         </div>
         {x.client && (
-          <div className="fil-actions">
+          <div className="thread-actions">
             <Link to={`/clients/${x.client.id}`} className="btn">
               Customer file
             </Link>
           </div>
         )}
       </header>
-      <div className="fil-corps">
-        {x.statut === 'pending' && (
-          <p className="pl-alerte">
-            Waiting for {x.fabricant} for {x.age_jours} days: chase the manufacturer.
+      <div className="thread-body">
+        {x.status === 'pending' && (
+          <p className="pl-alert">
+            Waiting for {x.manufacturer} for {x.age_days} days: chase the manufacturer.
           </p>
         )}
-        <div className="pl-grille">
-          <section className="pl-bloc">
+        <div className="pl-grid">
+          <section className="pl-block">
             <h3>Claim</h3>
             <dl>
               <dt>Reference</dt>
-              <dd className="pl-data">{x.demande_id}</dd>
+              <dd className="pl-data">{x.claim_id}</dd>
               <dt>Filed on</dt>
-              <dd>{x.date_demande ? formatDateCourte(x.date_demande) : 'unknown'}</dd>
+              <dd>{x.requested_on ? formatShortDate(x.requested_on) : 'unknown'}</dd>
               <dt>Claimed</dt>
-              <dd>{formatEur(x.montant_reclame_ht)} excl. VAT</dd>
+              <dd>{formatEur(x.claimed_excl_vat)} excl. VAT</dd>
               <dt>Credit note</dt>
-              <dd>{x.avoir_ht ? `${formatEur(x.avoir_ht)} excl. VAT` : 'none yet'}</dd>
+              <dd>{x.credit_excl_vat ? `${formatEur(x.credit_excl_vat)} excl. VAT` : 'none yet'}</dd>
             </dl>
           </section>
-          <section className="pl-bloc">
+          <section className="pl-block">
             <h3>Part and visit</h3>
             <dl>
               <dt>Part</dt>
               <dd>
-                {x.piece} <span className="pl-data">({x.ref_piece})</span>
+                {x.part} <span className="pl-data">({x.part_ref})</span>
               </dd>
               <dt>Machine</dt>
-              <dd>{x.equipement ?? 'not identified'}</dd>
+              <dd>{x.equipment ?? 'not identified'}</dd>
               <dt>Visit</dt>
               <dd className="pl-data">{x.intervention_id}</dd>
             </dl>

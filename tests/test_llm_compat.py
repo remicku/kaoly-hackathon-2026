@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from backend import llm_compat
-from backend.agent.agent import repondre
+from backend.agent.agent import respond
 from backend.models import AgentRequest
 
 
@@ -61,54 +61,54 @@ def test_enabled_only_without_anthropic_key(monkeypatch):
 
 async def test_agent_tool_loop_on_groq(providers, data):
     seen, script = providers
-    script += [(200, _reply(tool_calls=_call("identifier_client", {"telephone": "0639981245"}))),
-               (200, _reply("Bonjour, je vous ai bien identifié."))]
-    r = await repondre(AgentRequest(session_id="compat-1", message="Bonjour, c'est pour un suivi"))
-    assert r.reponse == "Bonjour, je vous ai bien identifié." and r.escalade is False
-    assert r.outils_appeles == ["identifier_client"]
+    script += [(200, _reply(tool_calls=_call("identify_customer", {"phone": "0639981245"}))),
+               (200, _reply("Hello, I have identified you."))]
+    r = await respond(AgentRequest(session_id="compat-1", message="Hello, it's about a visit"))
+    assert r.answer == "Hello, I have identified you." and r.escalated is False
+    assert r.tools_called == ["identify_customer"]
     assert all(host == "api.groq.com" for host, _ in seen)
     tools = {t["function"]["name"] for t in seen[0][1]["tools"]}
-    assert {"identifier_client", "statut_intervention", "creer_devis"} <= tools
+    assert {"identify_customer", "get_visit_status", "create_quote"} <= tools
     tool_msg = seen[1][1]["messages"][-1]
     assert tool_msg["role"] == "tool" and tool_msg["tool_call_id"] == "call_1" and "CLI-10000" in tool_msg["content"]
 
 
 async def test_quota_on_groq_falls_back_to_gemini(providers, data):
     seen, script = providers
-    script += [(429, {"error": "rate limit"}), (200, _reply("Je regarde cela pour vous."))]
-    r = await repondre(AgentRequest(session_id="compat-2", message="Bonjour"))
-    assert r.reponse == "Je regarde cela pour vous."
+    script += [(429, {"error": "rate limit"}), (200, _reply("Let me look into it for you."))]
+    r = await respond(AgentRequest(session_id="compat-2", message="Hello"))
+    assert r.answer == "Let me look into it for you."
     assert [h for h, _ in seen] == ["api.groq.com", "generativelanguage.googleapis.com"]
 
 
 async def test_invented_amount_is_still_blocked(providers, data):
     _, script = providers
-    script += [(200, _reply("Cela vous coûtera 250 €."))]
-    r = await repondre(AgentRequest(session_id="compat-3", message="Combien ?"))
-    assert r.escalade is True and "250" not in r.reponse and "garde_fou" in r.outils_appeles
+    script += [(200, _reply("It will cost you 250 €."))]
+    r = await respond(AgentRequest(session_id="compat-3", message="How much?"))
+    assert r.escalated is True and "250" not in r.answer and "amount_guard" in r.tools_called
 
 
 async def test_all_providers_down_escalates(providers, data):
     _, script = providers
     script += [(503, {}), (429, {})]
-    r = await repondre(AgentRequest(session_id="compat-4", message="il arrive quand ?"))
-    assert r.escalade is True and r.ticket and "advisor" in r.reponse
+    r = await respond(AgentRequest(session_id="compat-4", message="when is he coming?"))
+    assert r.escalated is True and r.ticket and "advisor" in r.answer
 
 
 async def test_bad_tool_arguments_are_reported_to_the_model(providers, data):
     seen, script = providers
-    script += [(200, _reply(tool_calls=_call("statut_intervention", {"mauvais": 1}))), (200, _reply("Pouvez-vous préciser ?"))]
-    r = await repondre(AgentRequest(session_id="compat-5", message="il arrive quand ?"))
-    assert r.reponse == "Pouvez-vous préciser ?"
-    assert "erreur" in seen[1][1]["messages"][-1]["content"]
+    script += [(200, _reply(tool_calls=_call("get_visit_status", {"wrong": 1}))), (200, _reply("Could you be more specific?"))]
+    r = await respond(AgentRequest(session_id="compat-5", message="when is he coming?"))
+    assert r.answer == "Could you be more specific?"
+    assert "error" in seen[1][1]["messages"][-1]["content"]
 
 
 async def test_cockpit_draft_uses_compat(providers):
     from backend import llm
 
     _, script = providers
-    script += [(200, _reply("Bonjour, petit rappel concernant votre facture."))]
-    assert await llm.rediger("Rédige une relance.", "facture FA-1") == "Bonjour, petit rappel concernant votre facture."
+    script += [(200, _reply("Hello, a short reminder about your invoice."))]
+    assert await llm.draft_text("Write a reminder.", "invoice FA-1") == "Hello, a short reminder about your invoice."
 
 
 def test_several_models_per_provider_default_order(monkeypatch):
@@ -126,14 +126,14 @@ def test_several_models_per_provider_default_order(monkeypatch):
 async def test_gemini_gets_its_signature_back_and_a_placeholder_for_others(providers, data):
     seen, script = providers
     sig = {"extra_content": {"google": {"thought_signature": "SIG-1"}}}
-    groq_call = _call("identifier_client", {"telephone": "0639981245"}, id="g1")
-    gemini_call = [{**_call("statut_intervention", {"client_id": "CLI-10000"}, id="m1")[0], **sig}]
+    groq_call = _call("identify_customer", {"phone": "0639981245"}, id="g1")
+    gemini_call = [{**_call("get_visit_status", {"client_id": "CLI-10000"}, id="m1")[0], **sig}]
     script += [(200, _reply(tool_calls=groq_call)),          # groq: identification
                (429, {}),                                      # groq out of quota
                (200, _reply(tool_calls=gemini_call)),        # gemini continues the same turn
-               (200, _reply("Aucune intervention prévue."))]  # gemini (groq is cooling down)
-    r = await repondre(AgentRequest(session_id="compat-sig", message="il arrive quand ?"))
-    assert r.reponse == "Aucune intervention prévue."
+               (200, _reply("No visit planned."))]  # gemini (groq is cooling down)
+    r = await respond(AgentRequest(session_id="compat-sig", message="when is he coming?"))
+    assert r.answer == "No visit planned."
     last_sent = seen[-1][1]["messages"]
     calls = {tc["id"]: tc for m in last_sent if m.get("tool_calls") for tc in m["tool_calls"]}
     assert calls["g1"]["extra_content"]["google"]["thought_signature"] == llm_compat.FOREIGN_SIGNATURE

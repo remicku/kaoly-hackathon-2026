@@ -14,18 +14,18 @@ TOKEN = "test-token"
 
 @pytest.fixture
 def wa(monkeypatch):
-    """Client HTTP sur le seul routeur WhatsApp, agent remplacé par un double qui enregistre la requête reçue."""
+    """HTTP client on the WhatsApp router alone, agent replaced by a double that records the request it gets."""
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
     monkeypatch.delenv("PUBLIC_URL", raising=False)
     monkeypatch.setenv("DEMO_PHONE_MAP", "06 11 22 33 44=411LY0136")
     seen = []
 
-    async def fake_repondre(req):
+    async def fake_respond(req):
         seen.append(req)
-        return AgentReply(session_id=req.session_id, reponse="Le technicien passe mercredi.", outils_appeles=[],
-                          escalade=False)
+        return AgentReply(session_id=req.session_id, answer="The technician comes on Wednesday.", tools_called=[],
+                          escalated=False)
 
-    monkeypatch.setattr(whatsapp, "repondre", fake_repondre)
+    monkeypatch.setattr(whatsapp, "respond", fake_respond)
     app = FastAPI()
     app.include_router(whatsapp.router)
     return TestClient(app), seen
@@ -38,36 +38,36 @@ def _post(client, params, signature=None):
 
 def test_missing_signature_is_403(wa):
     client, seen = wa
-    r = client.post("/api/whatsapp", data={"From": "whatsapp:+33611223344", "Body": "toujours personne ??"})
+    r = client.post("/api/whatsapp", data={"From": "whatsapp:+33611223344", "Body": "still nobody??"})
     assert r.status_code == 403 and seen == []
 
 
 def test_invalid_signature_is_403(wa):
     client, seen = wa
-    r = _post(client, {"From": "whatsapp:+33611223344", "Body": "toujours personne ??"}, signature="faux")
+    r = _post(client, {"From": "whatsapp:+33611223344", "Body": "still nobody??"}, signature="fake")
     assert r.status_code == 403 and seen == []
 
 
 def test_valid_message_answers_in_twiml_with_demo_client(wa):
     client, seen = wa
-    r = _post(client, {"From": "whatsapp:+33611223344", "Body": "toujours personne ??"})
+    r = _post(client, {"From": "whatsapp:+33611223344", "Body": "still nobody??"})
     assert r.status_code == 200 and "xml" in r.headers["content-type"]
-    assert "<Message>Le technicien passe mercredi.</Message>" in r.text
+    assert "<Message>The technician comes on Wednesday.</Message>" in r.text
     req = seen[0]
-    assert req.canal == "whatsapp" and req.session_id == "whatsapp:+33611223344"
-    assert req.client_id == "411LY0136" and req.message == "toujours personne ??"
+    assert req.channel == "whatsapp" and req.session_id == "whatsapp:+33611223344"
+    assert req.client_id == "411LY0136" and req.message == "still nobody??"
 
 
 def test_dataset_phone_resolves_client(wa):
     client, seen = wa
-    _post(client, {"From": "whatsapp:+33639981245", "Body": "bonjour"})
+    _post(client, {"From": "whatsapp:+33639981245", "Body": "hello"})
     assert seen[0].client_id == "CLI-10000"
 
 
 def test_shared_phone_leaves_identification_to_agent(wa):
     client, seen = wa
-    _post(client, {"From": "whatsapp:+33639982495", "Body": "bonjour"})
-    assert seen[0].client_id is None and seen[0].telephone == "0639982495"
+    _post(client, {"From": "whatsapp:+33639982495", "Body": "hello"})
+    assert seen[0].client_id is None and seen[0].phone == "0639982495"
 
 
 def test_slow_agent_gets_holding_reply(wa, monkeypatch):
@@ -75,23 +75,23 @@ def test_slow_agent_gets_holding_reply(wa, monkeypatch):
 
     async def slow(req):
         await asyncio.sleep(0.5)
-        return AgentReply(session_id=req.session_id, reponse="tard", outils_appeles=[], escalade=False)
+        return AgentReply(session_id=req.session_id, answer="late answer", tools_called=[], escalated=False)
 
-    monkeypatch.setattr(whatsapp, "repondre", slow)
+    monkeypatch.setattr(whatsapp, "respond", slow)
     monkeypatch.setattr(whatsapp, "WAIT_S", 0.05)
-    r = _post(client, {"From": "whatsapp:+33611223344", "Body": "il arrive quand ?"})
-    assert r.status_code == 200 and "un instant" in r.text and "tard" not in r.text
+    r = _post(client, {"From": "whatsapp:+33611223344", "Body": "when is he coming?"})
+    assert r.status_code == 200 and "in a moment" in r.text and "late answer" not in r.text
 
 
 def test_demo_table_masks_numbers(wa):
     client, _ = wa
     table = client.get("/api/demo/whatsapp").json()
-    assert table["correspondances"][0]["client_id"] == "411LY0136"
-    assert "22 33" not in table["correspondances"][0]["numero"] and table["correspondances"][0]["numero"].endswith("44")
+    assert table["mappings"][0]["client_id"] == "411LY0136"
+    assert "22 33" not in table["mappings"][0]["number"] and table["mappings"][0]["number"].endswith("44")
 
 
 def test_demo_table_empty_when_not_configured(wa, monkeypatch):
     client, _ = wa
     monkeypatch.delenv("DEMO_PHONE_MAP")
     monkeypatch.delenv("TWILIO_WHATSAPP_FROM", raising=False)
-    assert client.get("/api/demo/whatsapp").json() == {"numero_whatsapp": None, "correspondances": []}
+    assert client.get("/api/demo/whatsapp").json() == {"whatsapp_number": None, "mappings": []}

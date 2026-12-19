@@ -1,4 +1,4 @@
-// Appels à l'API, toujours sur des chemins relatifs (/api/...) : même origine en prod comme en dev.
+// API calls, always on relative paths (/api/...): same origin in production and in dev.
 
 export class ApiError extends Error {
   status: number
@@ -26,7 +26,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
       const data = await res.json()
       if (typeof data?.detail === 'string') message = data.detail
     } catch {
-      // réponse non JSON : on garde le message par défaut
+      // not a JSON answer: keep the default message
     }
     throw new ApiError(res.status, message)
   }

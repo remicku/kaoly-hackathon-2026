@@ -1,8 +1,8 @@
-"""Fiche client complète : tout le dossier d'un client sur une page, Paris (Sellsy, Sage) et Lyon (EBP) réunis.
+"""Full customer file: a customer's whole record on one page, Paris (Sellsy, Sage) and Lyon (EBP) together.
 
-Pour le conseiller qui rappelle un client (carte Rappels) ou qui décroche lui-même : contrats, équipements et
-couverture, interventions à venir et récentes, factures ouvertes, devis, contrôles d'étanchéité, actions en
-cours dans le cockpit et appels pris par l'IA. Tout vient du moteur ; rien n'est saisi à la main.
+For the advisor calling a customer back (call-back card) or answering themselves: contracts, equipment and
+coverage, upcoming and recent visits, open invoices, quotes, leak checks, actions in progress in the cockpit and
+calls taken by the AI. Everything comes from the engine; nothing is typed by hand.
 """
 import re
 
@@ -18,13 +18,13 @@ from backend.engine.service import account_status, equipments, intervention_stat
 router = APIRouter()
 
 
-def _resume(d, c) -> dict:
-    return {**c.model_dump(), "ville": client_city(d, c.id)}
+def _summary(d, c) -> dict:
+    return {**c.model_dump(), "city": client_city(d, c.id)}
 
 
 @router.get("/api/clients/search")
 def search(q: str, limit: int = 8) -> list[dict]:
-    """Recherche par téléphone (tous formats), nom, enseigne, ville, code postal ou SIRET."""
+    """Search by phone (any format), name, chain, city, postcode or SIRET."""
     d = get_data()
     q = (q or "").strip()
     if len(q) < 2:
@@ -38,36 +38,36 @@ def search(q: str, limit: int = 8) -> list[dict]:
     for c in found:
         if c.id not in seen:
             seen.add(c.id)
-            out.append(_resume(d, c))
+            out.append(_summary(d, c))
     return out[:limit]
 
 
-def _contrats(d, client_id: str) -> list[dict]:
+def _contracts(d, client_id: str) -> list[dict]:
     out = []
-    for c in d.ct_by_client.get(client_id, []):
-        fin = contract_end(c)
-        out.append({"contrat_id": c["contrat_id"], "formule": c["formule"], "statut": c["statut"],
-                    "reconduction": c["reconduction"], "date_debut": day(c["date_debut"]),
-                    "date_fin": fin, "prix_annuel_ht": num(c["prix_annuel_ht"]),
-                    "nb_equipements": int(c["nb_equipements"] or 0)})
-    return sorted(out, key=lambda x: x["date_fin"] or config.TODAY, reverse=True)
+    for c in d.contracts_by_client.get(client_id, []):
+        end = contract_end(c)
+        out.append({"contract_id": c["contrat_id"], "plan": c["formule"], "status": c["statut"],
+                    "renewal": c["reconduction"], "start_date": day(c["date_debut"]),
+                    "end_date": end, "annual_price_excl_vat": num(c["prix_annuel_ht"]),
+                    "equipment_count": int(c["nb_equipements"] or 0)})
+    return sorted(out, key=lambda x: x["end_date"] or config.TODAY, reverse=True)
 
 
-def _historique(d, client_id: str, limit: int = 6) -> list[dict]:
-    """Dernières interventions réalisées (Sage pour Paris, EBP pour Lyon)."""
+def _history(d, client_id: str, limit: int = 6) -> list[dict]:
+    """Latest completed visits (Sage for Paris, EBP for Lyon)."""
     rows = []
-    for r in d.idf:
+    for r in d.jobs_paris:
         if r["client_ref"] == client_id:
             when = day(r["debut_intervention"]) or day(r["date_demande"])
             rows.append({"reference": r["intervention_id"], "date": when, "type": r["type"],
-                         "statut": r["statut"], "equipement_id": r["equipement_id"] or None,
-                         "resultat": r["resultat"] or None, "compte_rendu": r["compte_rendu"] or None})
-    for r in d.ly:
+                         "status": r["statut"], "equipment_id": r["equipement_id"] or None,
+                         "result": r["resultat"] or None, "report": r["compte_rendu"] or None})
+    for r in d.jobs_lyon:
         if r["Code client"] == client_id:
             when = day(r["Date interv"]) or day(r["Date demande"])
-            rows.append({"reference": r["N° bon"], "date": when, "type": r["Type"], "statut": r["Etat"],
-                         "equipement_id": r["Matériel"] or None, "resultat": r["Résultat"] or None,
-                         "compte_rendu": r["Observations"] or None})
+            rows.append({"reference": r["N° bon"], "date": when, "type": r["Type"], "status": r["Etat"],
+                         "equipment_id": r["Matériel"] or None, "result": r["Résultat"] or None,
+                         "report": r["Observations"] or None})
     rows = [x for x in rows if x["date"] and x["date"] <= config.TODAY]
     return sorted(rows, key=lambda x: x["date"], reverse=True)[:limit]
 
@@ -78,23 +78,23 @@ def sheet(client_id: str) -> dict:
     c = primary_account(d, client_id) if get_client(d, client_id) else None
     if c is None:
         raise HTTPException(404, "Customer not found.")
-    if c.id != client_id:  # on affiche la fiche demandée, en signalant le compte principal
-        c = get_client(d, client_id).model_copy(update={"autres_comptes": [c.id, *[x for x in c.autres_comptes
+    if c.id != client_id:  # show the requested file, pointing to the main account
+        c = get_client(d, client_id).model_copy(update={"other_accounts": [c.id, *[x for x in c.other_accounts
                                                                                    if x != client_id]]})
     today = config.TODAY
-    actions = [{"id": a.id, "file": a.file, "titre": a.titre, "montant_eur": a.montant_eur,
-                "echeance": a.echeance, "raison": a.raison}
-               for f in cockpit.FILES for a in cockpit._queue(f)
-               if a.client.id == client_id and a.statut == "a_faire"]
-    rappels = [r for r in callbacks.RAPPELS.values() if r.client and r.client.id == client_id]
+    actions = [{"id": a.id, "queue": a.queue, "title": a.title, "amount_eur": a.amount_eur,
+                "due_date": a.due_date, "reason": a.reason}
+               for q in cockpit.QUEUE_NAMES for a in cockpit._queue(q)
+               if a.client.id == client_id and a.status == "todo"]
+    calls = [r for r in callbacks.CALLBACKS.values() if r.client and r.client.id == client_id]
     return {
-        "client": _resume(d, c),
-        "contrats": _contrats(d, client_id),
-        "equipements": equipments(d, client_id),
-        "interventions_a_venir": intervention_status(d, client_id, today),
-        "interventions_recentes": _historique(d, client_id),
-        "compte": account_status(d, client_id, today),
-        "controles_fluides": leak_check_status(d, client_id, today),
-        "actions_en_cours": actions,
-        "rappels": sorted(rappels, key=lambda r: r.debut, reverse=True),
+        "client": _summary(d, c),
+        "contracts": _contracts(d, client_id),
+        "equipment": equipments(d, client_id),
+        "upcoming_visits": intervention_status(d, client_id, today),
+        "recent_visits": _history(d, client_id),
+        "account": account_status(d, client_id, today),
+        "leak_checks": leak_check_status(d, client_id, today),
+        "open_actions": actions,
+        "callbacks": sorted(calls, key=lambda r: r.started_at, reverse=True),
     }

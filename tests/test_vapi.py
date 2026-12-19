@@ -15,20 +15,20 @@ CALL = {"id": "vapi-call-1", "customer": {"number": "+33639987874"}}
 @pytest.fixture
 def vp(monkeypatch, data):
     monkeypatch.delenv("VAPI_SECRET", raising=False)
-    monkeypatch.setattr(callbacks, "RAPPELS", {})
+    monkeypatch.setattr(callbacks, "CALLBACKS", {})
     seen, state = [], {"delay": 0.0}
 
-    async def fake_repondre(req):
+    async def fake_respond(req):
         seen.append(req)
         await asyncio.sleep(state["delay"])
-        return AgentReply(session_id=req.session_id, reponse="Le technicien passe mercredi.", outils_appeles=[],
-                          escalade=False, client_id="CLI-10756")
+        return AgentReply(session_id=req.session_id, answer="The technician comes on Wednesday.", tools_called=[],
+                          escalated=False, client_id="CLI-10756")
 
-    async def fake_rediger(system, contexte, max_tokens=2000):
-        return "Motif : passage technicien\nRécap : le client veut connaître la date, rappeler pour confirmer."
+    async def fake_draft_text(system, context, max_tokens=2000):
+        return "Reason: technician visit\nSummary: the customer wants the date, call back to confirm."
 
-    monkeypatch.setattr(vapi, "repondre", fake_repondre)
-    monkeypatch.setattr(callbacks.llm, "rediger", fake_rediger)
+    monkeypatch.setattr(vapi, "respond", fake_respond)
+    monkeypatch.setattr(callbacks.llm, "draft_text", fake_draft_text)
     app = FastAPI()
     app.include_router(vapi.router)
     with TestClient(app) as client:
@@ -51,86 +51,86 @@ def _turn(client, text, call=CALL, headers=None):
 
 def test_turn_streams_agent_answer_and_fills_card(vp):
     client, seen, _ = vp
-    r = _turn(client, "Quand passe le technicien ?")
+    r = _turn(client, "When is the technician coming?")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
-    assert _text(r) == "Le technicien passe mercredi." and r.text.rstrip().endswith("data: [DONE]")
-    assert seen[0].canal == "telephone" and seen[0].session_id == "vapi:vapi-call-1"
-    card = callbacks.RAPPELS["vapi-call-1"]
-    assert card.client.id == "CLI-10756" and [x.auteur for x in card.transcription] == ["client", "ia"]
+    assert _text(r) == "The technician comes on Wednesday." and r.text.rstrip().endswith("data: [DONE]")
+    assert seen[0].channel == "phone" and seen[0].session_id == "vapi:vapi-call-1"
+    card = callbacks.CALLBACKS["vapi-call-1"]
+    assert card.client.id == "CLI-10756" and [x.speaker for x in card.transcription] == ["client", "ai"]
 
 
 def test_slow_agent_says_filler_first(vp, monkeypatch):
     client, _, state = vp
     monkeypatch.setattr(vapi, "FILLER_AFTER_S", 0.01)
     state["delay"] = 0.2
-    assert _text(_turn(client, "Ma facture ?")) == vapi.FILLER + "Le technicien passe mercredi."
+    assert _text(_turn(client, "My invoice?")) == vapi.FILLER + "The technician comes on Wednesday."
 
 
 def test_browser_call_has_no_number(vp):
     client, _, _ = vp
-    _turn(client, "Bonjour", call={"id": "web-1"})
-    card = callbacks.RAPPELS["web-1"]
-    assert card.origine == "navigateur" and card.numero is None
+    _turn(client, "Hello", call={"id": "web-1"})
+    card = callbacks.CALLBACKS["web-1"]
+    assert card.origin == "browser" and card.number is None
 
 
 def test_end_of_call_report_closes_card_with_recap(vp):
     client, _, _ = vp
-    _turn(client, "Quand passe le technicien ?")
+    _turn(client, "When is the technician coming?")
     r = client.post("/api/vapi/events", json={"message": {"type": "end-of-call-report", "call": CALL,
                                                            "durationSeconds": 48.6}})
     assert r.status_code == 200
-    card = callbacks.RAPPELS["vapi-call-1"]
+    card = callbacks.CALLBACKS["vapi-call-1"]
     for _ in range(100):
         if card.recap:
             break
         time.sleep(0.02)
-    assert card.statut == "a_rappeler" and card.duree_s == 48 and card.motif == "passage technicien"
+    assert card.status == "to_call_back" and card.duration_s == 48 and card.reason == "technician visit"
 
 
 def test_secret_is_enforced_when_set(vp, monkeypatch):
     client, seen, _ = vp
-    monkeypatch.setenv("VAPI_SECRET", "s3cret-de-test")
-    assert _turn(client, "Bonjour").status_code == 401 and seen == []
-    assert _turn(client, "Bonjour", headers={"Authorization": "Bearer s3cret-de-test"}).status_code == 200
+    monkeypatch.setenv("VAPI_SECRET", "test-s3cret")
+    assert _turn(client, "Hello").status_code == 401 and seen == []
+    assert _turn(client, "Hello", headers={"Authorization": "Bearer test-s3cret"}).status_code == 200
     r = client.post("/api/vapi/events", json={"message": {"type": "end-of-call-report", "call": CALL}})
     assert r.status_code == 401
 
 
 def test_lengthened_phrase_replaces_the_client_line(vp):
-    # Vapi renvoie le même tour rallongé quand le client reprend la parole avant la réponse.
+    # Vapi sends the same turn lengthened when the customer speaks again before the answer.
     client, _, _ = vp
     _turn(client, "Hi. I want to, uh. Repair. My fridge.")
-    card = callbacks.RAPPELS["vapi-call-1"]
-    card.transcription = card.transcription[:1]  # la réponse au morceau de phrase a été abandonnée
-    card.transcription[0].texte = "Hi. I want to, uh."
+    card = callbacks.CALLBACKS["vapi-call-1"]
+    card.transcription = card.transcription[:1]  # the answer to the half sentence was dropped
+    card.transcription[0].text = "Hi. I want to, uh."
     _turn(client, "Hi. I want to, uh. Repair. My fridge.")
-    assert [(x.auteur, x.texte) for x in card.transcription] == [
-        ("client", "Hi. I want to, uh. Repair. My fridge."), ("ia", "Le technicien passe mercredi.")]
+    assert [(x.speaker, x.text) for x in card.transcription] == [
+        ("client", "Hi. I want to, uh. Repair. My fridge."), ("ai", "The technician comes on Wednesday.")]
 
 
 def test_next_turn_after_an_answer_is_a_new_line(vp):
     client, _, _ = vp
     _turn(client, "Yes.")
     _turn(client, "Yes. Boulangerie Picard.")
-    card = callbacks.RAPPELS["vapi-call-1"]
-    assert [x.auteur for x in card.transcription] == ["client", "ia", "client", "ia"]
+    card = callbacks.CALLBACKS["vapi-call-1"]
+    assert [x.speaker for x in card.transcription] == ["client", "ai", "client", "ai"]
 
 
 def test_abandoned_request_cancels_the_agent_turn(monkeypatch, data):
-    # Vapi coupe la requête : l'agent ne doit pas finir (et garder en mémoire) sa réponse au morceau de phrase.
+    # Vapi cuts the request: the agent must neither finish (nor remember) its answer to the half sentence.
     monkeypatch.delenv("VAPI_SECRET", raising=False)
-    monkeypatch.setattr(callbacks, "RAPPELS", {})
+    monkeypatch.setattr(callbacks, "CALLBACKS", {})
     monkeypatch.setattr(vapi, "FILLER_AFTER_S", 0.01)
     state = {"cancelled": False}
 
-    async def slow_repondre(req):
+    async def slow_respond(req):
         try:
             await asyncio.sleep(5)
         except asyncio.CancelledError:
             state["cancelled"] = True
             raise
 
-    monkeypatch.setattr(vapi, "repondre", slow_repondre)
+    monkeypatch.setattr(vapi, "respond", slow_respond)
     body = {"model": "brevane", "call": CALL, "messages": [{"role": "user", "content": "Hi. I want to"}]}
 
     class FakeRequest:
@@ -145,7 +145,7 @@ def test_abandoned_request_cancels_the_agent_turn(monkeypatch, data):
         first = await it.__anext__()
         await it.aclose()
         await asyncio.sleep(0.05)
-        return first, state["cancelled"]  # lu avant la fin de la boucle, qui annule de toute façon ce qui reste
+        return first, state["cancelled"]  # read before the loop ends, which cancels whatever is left anyway
 
     first, cancelled = asyncio.run(run())
     assert vapi.FILLER in first and cancelled

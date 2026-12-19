@@ -1,89 +1,92 @@
-// Libellés anglais de toutes les valeurs techniques. Rien de snake_case ne doit s'afficher :
-// passer par label(valeur). Ajouter ici toute nouvelle valeur renvoyée par l'API.
-import type { FileAction } from './types'
+// English labels for every technical value. Nothing in snake_case may be displayed: go through label(value).
+// Add here any new value the API returns. Keys in French are values of the Brévane dataset (CSV files).
+import type { QueueName } from './types'
 
-export const FILE_LABELS: Record<FileAction, string> = {
-  factures: 'Invoices to issue',
-  recouvrement: 'Collections',
-  renouvellements: 'Renewals',
-  devis: 'Quotes to send',
-  relances: 'Quote follow-ups',
+export const QUEUE_LABELS: Record<QueueName, string> = {
+  invoices: 'Invoices to issue',
+  collection: 'Collections',
+  renewals: 'Renewals',
+  quotes: 'Quotes to send',
+  followups: 'Quote follow-ups',
 }
 
-// Noms des outils de l'agent client, tels qu'ils apparaissent dans AgentReply.outils_appeles.
+// The customer agent's tools, as they appear in AgentReply.tools_called.
 export const TOOL_LABELS: Record<string, string> = {
-  identifier_client: 'Customer identification',
-  statut_intervention: 'Visit tracking',
-  couverture_contrat: 'Contract check',
-  lister_equipements: 'Equipment list',
-  etat_compte: 'Account status',
-  creer_demande: 'New service request',
-  statut_controle_fluides: 'Leak check',
-  ouvrir_ticket: 'Passed to an advisor',
-  chercher_pieces: 'Catalogue search',
-  creer_devis: 'Quote created',
-  statut_devis: 'Quote tracking',
-  relancer_devis_interne: 'Internal quote reminder',
-  envoyer_facture: 'Invoice sent',
-  signaler_paiement: 'Payment reported',
-  signaler_contestation: 'Dispute recorded',
-  // Pas un outil : réponse retenue par le contrôle des montants (backend/agent/agent.py).
-  garde_fou: 'Amount guard',
+  identify_customer: 'Customer identification',
+  get_visit_status: 'Visit tracking',
+  get_contract_coverage: 'Contract check',
+  list_equipment: 'Equipment list',
+  get_account_status: 'Account status',
+  create_service_request: 'New service request',
+  get_leak_check_status: 'Leak check',
+  open_ticket: 'Passed to an advisor',
+  search_parts: 'Catalogue search',
+  create_quote: 'Quote created',
+  get_quote_status: 'Quote tracking',
+  expedite_quote: 'Internal quote reminder',
+  send_invoice_copy: 'Invoice sent',
+  report_payment: 'Payment reported',
+  report_dispute: 'Dispute recorded',
+  // Not a tool: an answer held back by the amount check (backend/agent/agent.py).
+  amount_guard: 'Amount guard',
 }
 
-// Statut d'un devis vu par le client (carte devis de la page client) : « À valider » lui laisserait croire
-// que c'est à lui de valider.
+// Status of a quote as the customer sees it (quote card of the customer page): "To approve" would make them
+// think it is up to them to approve it.
 export const CLIENT_QUOTE_LABELS: Record<string, string> = {
-  a_valider: 'Being approved by Brévane',
-  envoye: 'Sent by e-mail',
-  accepte: 'Accepted',
+  pending_approval: 'Being approved by Brévane',
+  sent: 'Sent by e-mail',
+  accepted: 'Accepted',
 }
 
 export const LABELS: Record<string, string> = {
-  // Statut d'une action du cockpit
-  a_faire: 'To do',
-  envoye: 'Sent',
-  ignore: 'Ignored',
-  // Devis (Quote et devis.csv)
-  a_valider: 'To approve',
-  accepte: 'Accepted',
+  // Status of a cockpit action
+  todo: 'To do',
+  sent: 'Sent',
+  ignored: 'Ignored',
+  // Quotes prepared by the AI
+  pending_approval: 'To approve',
+  accepted: 'Accepted',
+  repair: 'Repair',
+  replacement: 'Replacement',
+  contract: 'Maintenance contract',
+  // Quotes of the dataset (commerce/devis.csv)
   a_envoyer: 'To send',
+  envoye: 'Sent',
+  accepte: 'Accepted',
   sans_reponse: 'No reply',
   refuse: 'Declined',
   en_attente: 'Pending',
-  reparation: 'Repair',
-  remplacement: 'Replacement',
-  contrat: 'Maintenance contract',
-  // Interventions planifiées
+  // Planned visits of the dataset
   planifiee: 'Scheduled',
   en_cours: 'In progress',
   en_attente_piece: 'Waiting for a part',
   P1: 'Urgent',
   P2: 'Normal',
   P3: 'Planned',
-  // Types d'intervention (Paris)
+  // Visit types of the dataset (Paris)
   depannage: 'Breakdown repair',
   revisite: 'Return visit',
   preventive: 'Preventive visit',
   controle_etancheite: 'Leak check',
   installation: 'Installation',
   visite_devis: 'Quote visit',
-  // Nature de facture
+  // Invoice nature of the dataset
   intervention: 'Service visit',
   acompte: 'Deposit',
   vente_materiel: 'Equipment sale',
-  // Paliers de relance
-  courtois: 'Friendly reminder',
-  rappel: 'Reminder',
-  appel: 'Phone call',
-  mise_en_demeure: 'Formal notice',
-  // Contrôle d'étanchéité
-  a_jour: 'Up to date',
-  en_retard: 'Overdue',
-  jamais: 'Never checked',
-  charge_inconnue: 'Refrigerant charge unknown',
-  non_soumis: 'Not required',
-  // Customer file: visits (Paris lower case, Lyon upper case), contracts
+  // Reminder stages
+  courteous: 'Friendly reminder',
+  reminder: 'Reminder',
+  call: 'Phone call',
+  formal_notice: 'Formal notice',
+  // Leak checks
+  up_to_date: 'Up to date',
+  overdue: 'Overdue',
+  never: 'Never checked',
+  charge_unknown: 'Refrigerant charge unknown',
+  not_required: 'Not required',
+  // Customer file: visits of the dataset (Paris lower case, Lyon upper case), contracts
   terminee: 'Completed',
   client_absent: 'Customer absent',
   annulee: 'Cancelled',
@@ -101,15 +104,15 @@ export const LABELS: Record<string, string> = {
   résilié: 'Terminated',
   tacite: 'Automatic renewal',
   expresse: 'Renewal on request',
-  // Canaux
+  // Channels
   email: 'E-mail',
   whatsapp: 'WhatsApp',
   web: 'Website',
-  ...FILE_LABELS,
+  ...QUEUE_LABELS,
   ...TOOL_LABELS,
 }
 
-/** Libellé français d'une valeur technique ; à défaut, la valeur rendue lisible (jamais de snake_case). */
+/** English label of a technical value; otherwise the value made readable (never snake_case). */
 export function label(value: string | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—'
   const known = LABELS[value]
@@ -118,14 +121,14 @@ export function label(value: string | null | undefined): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// File des rappels (appels pris par l'IA).
-export const RAPPEL_LABELS: Record<string, string> = {
-  en_cours: 'Call in progress',
-  a_rappeler: 'To call back',
-  traite: 'Handled',
+// Call-back queue (calls taken by the AI).
+export const CALLBACK_LABELS: Record<string, string> = {
+  in_progress: 'Call in progress',
+  to_call_back: 'To call back',
+  done: 'Handled',
 }
 
-export const ORIGINE_LABELS: Record<string, string> = {
-  telephone: 'Phone',
-  navigateur: 'Browser call',
+export const ORIGIN_LABELS: Record<string, string> = {
+  phone: 'Phone',
+  browser: 'Browser call',
 }

@@ -1,4 +1,4 @@
-"""Page devis client (`GET /devis/{id}`) et acceptation (`POST /api/quotes/{id}/accept`)."""
+"""Customer quote page (`GET /quote/{id}`) and acceptance (`POST /api/quotes/{id}/accept`)."""
 import datetime as D
 from html import escape
 from pathlib import Path
@@ -7,13 +7,13 @@ from string import Template
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
-from backend.engine.quotes import VALIDITE_JOURS, accept_quote, get_quote
+from backend.engine.quotes import VALIDITY_DAYS, accept_quote, get_quote
 from backend.models import Quote, QuoteLine
 
 router = APIRouter()
 
-_TEMPLATE = Template((Path(__file__).parent.parent / "templates" / "devis.html").read_text(encoding="utf-8"))
-_TYPE_LABEL = {"reparation": "Repair", "contrat": "Maintenance contract", "remplacement": "Replacement"}
+_TEMPLATE = Template((Path(__file__).parent.parent / "templates" / "quote.html").read_text(encoding="utf-8"))
+_TYPE_LABEL = {"repair": "Repair", "contract": "Maintenance contract", "replacement": "Replacement"}
 _NNBSP = "\u202f"
 
 
@@ -30,28 +30,28 @@ def _sentence(s: str) -> str:
 
 
 def _line(line: QuoteLine) -> str:
-    included = line.total_ht == 0
+    included = line.total_excl_vat == 0
     ref = line.source.split(":", 1)[1] if line.source.startswith("catalogue:") else ""
-    sub = "Included" if included else f"{_qty(line.quantite)} × {_eur(line.prix_unitaire_ht)} excl. VAT"
+    sub = "Included" if included else f"{_qty(line.quantity)} × {_eur(line.unit_price_excl_vat)} excl. VAT"
     if ref:
         sub += f" · ref. {ref}"
     return (f'      <li class="line{" included" if included else ""}">'
-            f'<div class="l-main"><span class="l-label">{escape(line.libelle)}</span>'
-            f'<span class="l-total">{"Included" if included else escape(_eur(line.total_ht))}</span></div>'
+            f'<div class="l-main"><span class="l-label">{escape(line.label)}</span>'
+            f'<span class="l-total">{"Included" if included else escape(_eur(line.total_excl_vat))}</span></div>'
             f'<div class="l-sub">{escape(sub)}</div></li>')
 
 
 _NEXT_STEP = {
-    "reparation": "schedule the visit and order the parts if needed",
-    "contrat": "set up your contract and schedule the first visit",
-    "remplacement": "confirm the price during the free visit and schedule the replacement",
+    "repair": "schedule the visit and order the parts if needed",
+    "contract": "set up your contract and schedule the first visit",
+    "replacement": "confirm the price during the free visit and schedule the replacement",
 }
 
 
 def _decision(q: Quote) -> str:
     done = ('<div class="card done" id="done" tabindex="-1"{hidden}><strong>Quote accepted, thank you!</strong>'
             f"<p>Your approval is recorded. We will contact you to {_NEXT_STEP[q.type]}.</p></div>")
-    if q.statut == "accepte":
+    if q.status == "accepted":
         return "    " + done.format(hidden="")
     return ('    <div class="card" id="ask"><p>Happy with this quote? One click is enough to give us your approval.</p>'
             '<button type="button" class="accept" id="accept">I accept the quote</button>'
@@ -60,9 +60,9 @@ def _decision(q: Quote) -> str:
 
 
 def render_quote(q: Quote) -> str:
-    emis = q.cree_le.date()
+    issued = q.created_at.date()
     c = q.client
-    detail = " · ".join(x for x in (c.enseigne if c.enseigne and c.enseigne != c.nom else None,
+    detail = " · ".join(x for x in (c.chain if c.chain and c.chain != c.name else None,
                                      f"customer {c.id}", f"{c.site} site") if x)
     if q.estimation:
         estimation_block = (f'<section class="card estimate"><strong>Estimate</strong>'
@@ -72,13 +72,13 @@ def render_quote(q: Quote) -> str:
         estimation_block = ""
         note_block = f'<section class="card note"><p>{escape(_sentence(q.note))}</p></section>' if q.note else ""
     return _TEMPLATE.substitute(
-        numero=escape(q.id), quote_id=escape(q.id), agence=escape(c.site), type_label=escape(_TYPE_LABEL[q.type]),
-        emis_le=escape(f"{emis:%b %-d, %Y}"),
-        valable_jusquau=escape(f"{emis + D.timedelta(days=VALIDITE_JOURS):%b %-d, %Y}"),
-        client_nom=escape(c.nom), client_detail=escape(detail),
+        number=escape(q.id), quote_id=escape(q.id), branch=escape(c.site), type_label=escape(_TYPE_LABEL[q.type]),
+        issued_on=escape(f"{issued:%b %-d, %Y}"),
+        valid_until=escape(f"{issued + D.timedelta(days=VALIDITY_DAYS):%b %-d, %Y}"),
+        client_name=escape(c.name), client_detail=escape(detail),
         estimation_block=estimation_block, note_block=note_block,
-        lignes="\n".join(_line(line) for line in q.lignes),
-        total_ht=escape(_eur(q.total_ht)), tva=escape(_eur(q.tva)), total_ttc=escape(_eur(q.total_ttc)),
+        lines="\n".join(_line(line) for line in q.lines),
+        total_excl_vat=escape(_eur(q.total_excl_vat)), vat=escape(_eur(q.vat)), total_incl_vat=escape(_eur(q.total_incl_vat)),
         action_block=_decision(q),
     )
 
@@ -92,7 +92,7 @@ _NOT_FOUND = """<!DOCTYPE html>
 </main></body></html>"""
 
 
-@router.get("/devis/{quote_id}", response_class=HTMLResponse)
+@router.get("/quote/{quote_id}", response_class=HTMLResponse)
 def quote_page(quote_id: str) -> HTMLResponse:
     q = get_quote(quote_id)
     if q is None:
@@ -105,4 +105,4 @@ def quote_accept(quote_id: str) -> Quote:
     try:
         return accept_quote(quote_id)
     except KeyError:
-        raise HTTPException(status_code=404, detail="Devis introuvable")
+        raise HTTPException(status_code=404, detail="Quote not found")

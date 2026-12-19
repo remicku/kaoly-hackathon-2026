@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Déploie l'app sur un Space Docker Hugging Face (le Space construit le Dockerfile).
+# Deploys the app to a Hugging Face Docker Space (the Space builds the Dockerfile).
 #   HF_SPACE=<user>/<space> scripts/deploy_hf.sh
-# Envoie en un seul commit les fichiers suivis par git (et les nouveaux non ignorés) utiles au build,
-# avec scripts/space_README.md comme README.md du Space (en-tête sdk: docker). Jamais .env.
-# Secrets du Space (une fois) : hf spaces secrets ... ou Settings > Variables and secrets.
+# Sends in a single commit the files tracked by git (and new ones not ignored) needed by the build,
+# with scripts/space_README.md as the Space's README.md (sdk: docker header). Never .env.
+# Space secrets (once): hf spaces secrets ... or Settings > Variables and secrets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-: "${HF_SPACE:?définir HF_SPACE=<user>/<space>, ex. HF_SPACE=moncompte/brevane scripts/deploy_hf.sh}"
+: "${HF_SPACE:?set HF_SPACE=<user>/<space>, e.g. HF_SPACE=myaccount/brevane scripts/deploy_hf.sh}"
 HF=(uvx --from huggingface_hub hf)
 
 STAGE="$(mktemp -d)"

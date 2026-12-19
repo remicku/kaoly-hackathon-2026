@@ -1,134 +1,134 @@
 // Planning: this week's visits (Dec 1–5), by day. For each visit: technician, customer, machine, and where the
-// part stands (received, in the van, in the warehouse, missing). Same two-pane layout as the other boxes.
+// part stands (received, in the van, in the warehouse, missing). Same two-pane layout as the other inboxes.
 import { useEffect, useMemo, useState } from 'react'
 import { get } from '../api'
 import { label } from '../labels'
 import { Link, navigate } from '../router'
-import { LigneBoite, Squelette, Vide, Vue } from '../ui'
+import { InboxRow, Skeleton, Empty, View } from '../ui'
 import './planning.css'
 
-type Piece = { ref: string; libelle: string; etat: 'received' | 'in_van' | 'in_warehouse' | 'missing'; en_camion: number; au_magasin: number }
-type Visite = {
-  planif_id: string
+type Part = { ref: string; label: string; state: 'received' | 'in_van' | 'in_warehouse' | 'missing'; in_van: number; in_warehouse: number }
+type Visit = {
+  visit_id: string
   date: string
-  creneau: string
+  slot: string
   site: string
-  client: { id: string; nom: string }
-  equipement: { id: string; type: string; marque: string; modele: string } | null
+  client: { id: string; name: string }
+  equipment: { id: string; type: string; brand: string; model: string } | null
   type: string
-  priorite: string
-  statut: string
-  technicien: { matricule: string; nom: string; absence: string | null }
-  piece: Piece | null
-  alertes: string[]
-  origine: string | null
+  priority: string
+  status: string
+  technician: { staff_id: string; name: string; absence: string | null }
+  part: Part | null
+  alerts: string[]
+  origin: string | null
   note: string | null
 }
-type Jour = { date: string; nb: number; urgentes: number; alertes: number; techniciens: number }
-type Planning = { aujourdhui: string; jours: Jour[]; visites: Visite[]; a_traiter: number }
+type Day = { date: string; count: number; urgent: number; alerts: number; technicians: number }
+type Planning = { today: string; days: Day[]; visits: Visit[]; to_handle: number }
 
-const PIECE: Record<Piece['etat'], string> = {
+const PART: Record<Part['state'], string> = {
   received: 'Part received',
   in_van: "Part already in the technician's van",
   in_warehouse: 'Part in the warehouse: load it into the van',
   missing: 'Part not in stock: order it or reschedule',
 }
-const PIECE_COURT: Record<Piece['etat'], string> = {
+const PART_SHORT: Record<Part['state'], string> = {
   received: 'Part received',
   in_van: 'Part in the van',
   in_warehouse: 'Part to load',
   missing: 'Part missing',
 }
 
-const jourCourt = (iso: string) => {
+const shortDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`)
   return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`
 }
-const jourLong = (iso: string) =>
+const longDay = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
-export default function PlanningPage({ planifId }: { planifId?: string }) {
+export default function PlanningPage({ visitId }: { visitId?: string }) {
   const [data, setData] = useState<Planning | null>(null)
-  const [erreur, setErreur] = useState(false)
-  const [jour, setJour] = useState<string | null>(null)
-  const [aTraiter, setATraiter] = useState(false)
+  const [error, setError] = useState(false)
+  const [day, setDay] = useState<string | null>(null)
+  const [toHandle, setToHandle] = useState(false)
 
   useEffect(() => {
     get<Planning>('/api/planning')
       .then((p) => {
         setData(p)
-        setJour((j) => j ?? (p.jours.find((x) => x.date === p.aujourdhui)?.date ?? p.jours[0]?.date ?? null))
+        setDay((j) => j ?? (p.days.find((x) => x.date === p.today)?.date ?? p.days[0]?.date ?? null))
       })
-      .catch(() => setErreur(true))
+      .catch(() => setError(true))
   }, [])
 
-  const courant = data?.visites.find((v) => v.planif_id === planifId) ?? null
+  const current = data?.visits.find((v) => v.visit_id === visitId) ?? null
   useEffect(() => {
-    if (courant && courant.date !== jour) setJour(courant.date)
-  }, [courant]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (current && current.date !== day) setDay(current.date)
+  }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const liste = useMemo(
-    () => (data?.visites ?? []).filter((v) => v.date === jour && (!aTraiter || v.alertes.length > 0)),
-    [data, jour, aTraiter],
+  const list = useMemo(
+    () => (data?.visits ?? []).filter((v) => v.date === day && (!toHandle || v.alerts.length > 0)),
+    [data, day, toHandle],
   )
 
   return (
-    <Vue
-      ouvert={courant !== null}
-      onRetour={() => navigate('/planning')}
-      liste={
+    <View
+      open={current !== null}
+      onBack={() => navigate('/planning')}
+      list={
         <>
-          <header className="liste-tete">
+          <header className="list-head">
             <h1>Planning</h1>
-            <p className="liste-sous">
+            <p className="list-sub">
               {data ? (
                 <>
-                  <span>{data.visites.length} visits this week</span>
-                  {data.a_traiter > 0 && <span className="tag tag-validation">{data.a_traiter} need attention</span>}
+                  <span>{data.visits.length} visits this week</span>
+                  {data.to_handle > 0 && <span className="tag tag-approval">{data.to_handle} need attention</span>}
                 </>
               ) : (
                 'Loading…'
               )}
             </p>
             {data && (
-              <div className="segments pl-jours" role="tablist" aria-label="Day">
-                {data.jours.map((j) => (
-                  <button key={j.date} type="button" role="tab" aria-selected={j.date === jour} onClick={() => setJour(j.date)}>
-                    {jourCourt(j.date)} <span className="segments-n">{j.nb}</span>
+              <div className="segments pl-days" role="tablist" aria-label="Day">
+                {data.days.map((j) => (
+                  <button key={j.date} type="button" role="tab" aria-selected={j.date === day} onClick={() => setDay(j.date)}>
+                    {shortDay(j.date)} <span className="segments-n">{j.count}</span>
                   </button>
                 ))}
               </div>
             )}
-            <label className="pl-filtre">
-              <input type="checkbox" checked={aTraiter} onChange={(e) => setATraiter(e.target.checked)} />
+            <label className="pl-filter">
+              <input type="checkbox" checked={toHandle} onChange={(e) => setToHandle(e.target.checked)} />
               Only visits that need attention
             </label>
           </header>
-          {erreur && !data ? (
-            <Vide titre="The planning could not be loaded">Try again in a moment.</Vide>
+          {error && !data ? (
+            <Empty title="The planning could not be loaded">Try again in a moment.</Empty>
           ) : !data ? (
-            <Squelette />
-          ) : liste.length === 0 ? (
-            <Vide titre={aTraiter ? 'Nothing to fix that day' : 'No visit that day'} />
+            <Skeleton />
+          ) : list.length === 0 ? (
+            <Empty title={toHandle ? 'Nothing to fix that day' : 'No visit that day'} />
           ) : (
-            <div className="liste">
-              {liste.map((v) => (
-                <LigneBoite
-                  key={v.planif_id}
-                  active={v.planif_id === planifId}
-                  onClick={() => navigate(`/planning/${v.planif_id}`)}
+            <div className="list">
+              {list.map((v) => (
+                <InboxRow
+                  key={v.visit_id}
+                  active={v.visit_id === visitId}
+                  onClick={() => navigate(`/planning/${v.visit_id}`)}
                   l={{
-                    id: v.planif_id,
-                    nom: v.client.nom,
-                    quand: v.creneau,
-                    objet: `${label(v.type)} · ${v.technicien.nom}`,
-                    extrait: v.piece ? `${PIECE_COURT[v.piece.etat]}: ${v.piece.libelle}` : null,
-                    fort: v.alertes.length > 0,
-                    etiquettes: (
+                    id: v.visit_id,
+                    name: v.client.name,
+                    relativeTime: v.slot,
+                    subject: `${label(v.type)} · ${v.technician.name}`,
+                    excerpt: v.part ? `${PART_SHORT[v.part.state]}: ${v.part.label}` : null,
+                    bold: v.alerts.length > 0,
+                    labels: (
                       <>
-                        {v.priorite === 'P1' && <span className="tag tag-erreur">Urgent</span>}
+                        {v.priority === 'P1' && <span className="tag tag-error">Urgent</span>}
                         <span className="tag">{v.site}</span>
-                        {v.alertes.length > 0 && <span className="tag tag-validation">To fix</span>}
+                        {v.alerts.length > 0 && <span className="tag tag-approval">To fix</span>}
                       </>
                     ),
                   }}
@@ -139,95 +139,95 @@ export default function PlanningPage({ planifId }: { planifId?: string }) {
         </>
       }
       detail={
-        !courant ? (
-          <Vide titre="No visit open">Pick a visit on the left to see the technician, the machine and the part.</Vide>
+        !current ? (
+          <Empty title="No visit open">Pick a visit on the left to see the technician, the machine and the part.</Empty>
         ) : (
-          <Detail v={courant} />
+          <Detail v={current} />
         )
       }
     />
   )
 }
 
-function Detail({ v }: { v: Visite }) {
+function Detail({ v }: { v: Visit }) {
   return (
-    <div className="fil">
-      <header className="fil-tete">
-        <div className="fil-titres">
-          <h1>{v.client.nom}</h1>
-          <p className="fil-sous">
+    <div className="thread">
+      <header className="thread-head">
+        <div className="thread-titles">
+          <h1>{v.client.name}</h1>
+          <p className="thread-sub">
             <span>
-              {jourLong(v.date)} · {v.creneau}
+              {longDay(v.date)} · {v.slot}
             </span>
             <span className="tag">{v.site}</span>
-            <span className={`tag${v.priorite === 'P1' ? ' tag-erreur' : ''}`}>{label(v.priorite)}</span>
-            <span className="tag">{label(v.statut)}</span>
+            <span className={`tag${v.priority === 'P1' ? ' tag-error' : ''}`}>{label(v.priority)}</span>
+            <span className="tag">{label(v.status)}</span>
           </p>
         </div>
-        <div className="fil-actions">
+        <div className="thread-actions">
           <Link to={`/clients/${v.client.id}`} className="btn">
             Customer file
           </Link>
         </div>
       </header>
-      <div className="fil-corps">
-        {v.alertes.map((a) => (
-          <p key={a} className="pl-alerte">
+      <div className="thread-body">
+        {v.alerts.map((a) => (
+          <p key={a} className="pl-alert">
             {a}
           </p>
         ))}
-        <div className="pl-grille">
-          <section className="pl-bloc">
+        <div className="pl-grid">
+          <section className="pl-block">
             <h3>Visit</h3>
             <dl>
               <dt>Type</dt>
               <dd>{label(v.type)}</dd>
               <dt>Technician</dt>
               <dd>
-                {v.technicien.nom}
-                {v.technicien.absence && <span className="pl-rouge"> · {v.technicien.absence}</span>}
+                {v.technician.name}
+                {v.technician.absence && <span className="pl-red"> · {v.technician.absence}</span>}
               </dd>
-              {v.origine && (
+              {v.origin && (
                 <>
                   <dt>Follows visit</dt>
-                  <dd className="pl-data">{v.origine}</dd>
+                  <dd className="pl-data">{v.origin}</dd>
                 </>
               )}
               <dt>Reference</dt>
-              <dd className="pl-data">{v.planif_id}</dd>
+              <dd className="pl-data">{v.visit_id}</dd>
             </dl>
           </section>
-          <section className="pl-bloc">
+          <section className="pl-block">
             <h3>Machine</h3>
-            {v.equipement ? (
+            {v.equipment ? (
               <dl>
                 <dt>Type</dt>
-                <dd>{v.equipement.type}</dd>
+                <dd>{v.equipment.type}</dd>
                 <dt>Model</dt>
                 <dd>
-                  {v.equipement.marque} {v.equipement.modele}
+                  {v.equipment.brand} {v.equipment.model}
                 </dd>
                 <dt>Reference</dt>
-                <dd className="pl-data">{v.equipement.id}</dd>
+                <dd className="pl-data">{v.equipment.id}</dd>
               </dl>
             ) : (
               <p className="pl-muted">Machine not identified in the fleet.</p>
             )}
           </section>
-          <section className="pl-bloc">
+          <section className="pl-block">
             <h3>Part</h3>
-            {v.piece ? (
+            {v.part ? (
               <>
-                <p className={`pl-etat pl-etat-${v.piece.etat}`}>{PIECE[v.piece.etat]}</p>
+                <p className={`pl-state pl-state-${v.part.state}`}>{PART[v.part.state]}</p>
                 <dl>
                   <dt>Part</dt>
                   <dd>
-                    {v.piece.libelle} <span className="pl-data">({v.piece.ref})</span>
+                    {v.part.label} <span className="pl-data">({v.part.ref})</span>
                   </dd>
                   <dt>In the van</dt>
-                  <dd>{v.piece.en_camion}</dd>
+                  <dd>{v.part.in_van}</dd>
                   <dt>{v.site} warehouse</dt>
-                  <dd>{v.piece.au_magasin}</dd>
+                  <dd>{v.part.in_warehouse}</dd>
                 </dl>
               </>
             ) : (
@@ -235,7 +235,7 @@ function Detail({ v }: { v: Visite }) {
             )}
           </section>
           {v.note && (
-            <section className="pl-bloc">
+            <section className="pl-block">
               <h3>Dispatch note</h3>
               <p className="pl-note">{v.note}</p>
             </section>
