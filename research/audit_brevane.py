@@ -739,6 +739,126 @@ def organisation():
     print(f"  par formule (parc) {dict(form)} ; pièces attendues : {C.Counter(r['piece_attendue'].split('-')[0] for r in P if r['piece_attendue']).most_common(6)}")
 
 
+# ---------------------------------------------------------------- 10 bis. appli terrain
+@section("appli")
+def appli():
+    """Comptes-rendus papier (avant le 02/06/2025) vs appli (après), Paris. Lyon (papier) sert de groupe témoin."""
+    roll = D.datetime(2025, 6, 2)
+    term = lambda r: r["statut"] == "terminee"
+    dep = lambda r: r["type"] == "depannage" and term(r)
+
+    def cmp(label, pred, base=lambda r: True):
+        out = []
+        for k in ("papier", "appli"):
+            x = [r for r in IDF if r["rapport"] == ("app" if k == "appli" else k) and base(r)]
+            out.append(f"{k} {pct(sum(1 for r in x if pred(r)), len(x))}")
+        print(f"  {label:58}: " + " | ".join(out))
+
+    print(f"Comptes-rendus : {dict(C.Counter(r['rapport'] for r in IDF))} (100 % papier avant le 02/06/2025, 100 % appli après)")
+    print("Qualité de saisie, papier vs appli :")
+    cmp("code panne vide ou « AUTRE » (dépannages)", lambda r: r["code_panne"] in ("", "AUTRE"), dep)
+    cmp("identifiant d'équipement manquant", lambda r: not r["equipement_id"])
+    cmp("visite de retour non reliée à l'intervention d'origine", lambda r: not r["intervention_origine"], lambda r: r["type"] == "revisite")
+    cmp("durée sur site négative", lambda r: int(r["duree_sur_site_min"] or 0) < 0)
+    cmp("intervention commencée avant la création de la demande",
+        lambda r: bool(r["debut_intervention"]) and r["debut_intervention"] < r["date_demande"])
+    cmp("dépannages réparés dès la 1re visite", lambda r: r["resultat"] == "resolu", dep)
+    cmp("dépannages terminés en « pièce à commander »", lambda r: r["resultat"] == "piece_a_commander", dep)
+
+    mm = C.Counter(); base = C.Counter()
+    for r in IDF:
+        if not term(r) or r["type"] not in ("depannage", "revisite") or not r["equipement_id"]:
+            continue
+        d = day(r["debut_intervention"]); e = EQ[r["equipement_id"]]
+        pc = valid_contract(e["contrat_id"], d) if e["contrat_id"] else None
+        base[r["rapport"]] += 1
+        mm[(r["rapport"], "contrat saisi, machine non couverte")] += bool(r["contrat_id"]) and not pc
+        mm[(r["rapport"], "machine couverte, contrat non saisi")] += (not r["contrat_id"]) and bool(pc)
+    for lab in ("contrat saisi, machine non couverte", "machine couverte, contrat non saisi"):
+        print(f"  {lab:58}: papier {pct(mm[('papier', lab)], base['papier'])} | appli {pct(mm[('app', lab)], base['app'])}")
+
+    W = {"Polarys": 24, "Glacéo": 24, "Vulcane": 24, "Frigonord": 12, "Thermaline": 12, "Inoxa": 12, "Kalda": 12}
+    CONS = {"FLUID", "FILTR", "JOINT", "SONDE", "THERM", "CONTA", "CONDO"}
+    claimed = {g["intervention_id"] for g in GAR}
+    info = {r["intervention_id"]: (r["rapport"], day(r["debut_intervention"]), r["equipement_id"]) for r in IDF}
+    g = C.Counter()
+    for p in PU_ROWS:
+        if p["intervention_id"] not in info:
+            continue
+        k, d, e = info[p["intervention_id"]]; c = CAT[p["ref_piece"]]
+        if c["famille"] in CONS or e not in EQ:
+            continue
+        ms = day(EQ[e]["date_mise_en_service"])
+        if ms and EQ[e]["marque"] in W and 0 <= (d - ms).days / 30.44 <= W[EQ[e]["marque"]]:
+            g[(k, "élig")] += 1; g[(k, "récl")] += p["intervention_id"] in claimed
+    print(f"  {'pièces sous garantie effectivement réclamées':58}: papier {pct(g[('papier', 'récl')], g[('papier', 'élig')])} | "
+          f"appli {pct(g[('app', 'récl')], g[('app', 'élig')])}")
+
+    last = C.defaultdict(lambda: D.date(1900, 1, 1))
+    for r in IDF:
+        if r["type"] == "controle_etancheite" and term(r) and r["equipement_id"]:
+            last[r["equipement_id"]] = max(last[r["equipement_id"]], day(r["debut_intervention"]))
+    reg = C.Counter(); lag = []
+    for r in IDF:
+        if r["type"] != "controle_etancheite" or not term(r):
+            continue
+        if not r["equipement_id"]:
+            reg[(r["rapport"], "sans équipement")] += 1
+            continue
+        d = day(r["debut_intervention"])
+        if d != last[r["equipement_id"]]:
+            continue
+        pc = day(EQ[r["equipement_id"]]["dernier_controle_etancheite"])
+        if pc is None or pc < d:
+            reg[(r["rapport"], "absent du parc")] += 1
+            if pc:
+                lag.append((d - pc).days)
+    print(f"Registre des fluides : dernier contrôle fait mais absent du parc : papier {reg[('papier', 'absent du parc')]}, "
+          f"appli {reg[('app', 'absent du parc')]} (retard médian du parc {med(lag)} j) ; contrôles sans identifiant d'équipement : "
+          f"papier {reg[('papier', 'sans équipement')]}, appli {reg[('app', 'sans équipement')]}")
+
+    idt = {r["intervention_id"]: (day(r["debut_intervention"]), r["rapport"]) for r in IDF}
+    q = C.defaultdict(list)
+    for r in rd("commerce/devis.csv"):
+        if r["intervention_liee"] in idt and r["date_envoi"]:
+            d, k = idt[r["intervention_liee"]]; q[k].append((day(r["date_envoi"]) - d).days)
+    print(f"Devis issus d'une intervention, envoyés après le passage : papier {med(q['papier'])} j | appli {med(q['app'])} j (médianes)")
+
+    print("Effet sur les clients (Paris a l'appli depuis juin 2025, Lyon non : Lyon sert de témoin)")
+    stat = re.compile(r"quand passe|tech en retard|attend pièce|où en est|pas de date|relance", re.I)
+    calls = C.Counter()
+    for r in rd("telephonie/appels_aircall.csv"):
+        if r["file"] in ("SAV IDF", "SAV Lyon") and r["decroche"] == "oui":
+            per = "avant" if D.datetime.fromisoformat(r["date_heure"]) < roll else "après"
+            calls[(r["file"], per)] += r["motif"] == "suivi_intervention" or (r["motif"] in ("", "autre") and bool(stat.search(r["note"] or "")))
+    nint = C.Counter()
+    for r in IDF:
+        nint[("SAV IDF", "avant" if D.datetime.fromisoformat(r["date_demande"]) < roll else "après")] += 1
+    for r in LY:
+        nint[("SAV Lyon", "avant" if day(r["Date demande"]) < roll.date() else "après")] += 1
+    for f in ("SAV IDF", "SAV Lyon"):
+        print(f"  {f:9} appels de suivi par intervention : avant {calls[(f, 'avant')] / nint[(f, 'avant')]:.3f} → après {calls[(f, 'après')] / nint[(f, 'après')]:.3f}")
+    for bx in ("sav@brevane-fc.fr", "sav-lyon@brevane-fc.fr"):
+        r_ = []
+        for per in ("avant", "après"):
+            inb = [e for e in EMAILS if e["boite"] == bx and "brevane" not in (e["de"] or "")
+                   and (D.datetime.fromisoformat(e["date"]) < roll) == (per == "avant")]
+            ch = [e for e in inb if re.search(r"relance|toujours personne|\?\? technicien|RE:", e["objet"] or "", re.I)]
+            r_.append(pct(len(ch), len(inb)))
+        print(f"  {bx:24} part de mails de relance : avant {r_[0]} → après {r_[1]}")
+
+    print("Lyon sans appli :")
+    bons = [e for e in EMAILS if e["boite"] == "sav-lyon@brevane-fc.fr" and "brevane" in (e["de"] or "")
+            and any(p.lower().endswith(".jpg") for p in e["pieces_jointes"])]
+    print(f"  mails de techniciens avec photos de bons envoyés à sav-lyon@ : {len(bons)}, photos jointes : "
+          f"{sum(1 for e in bons for p in e['pieces_jointes'] if p.lower().endswith('.jpg'))}, "
+          f"« il en manque, je les ai laissés chez le client » : {sum('laissés chez le client' in (e['corps'] or '') for e in bons)}")
+    print(f"  Teams #lyon « toujours pas l'app sur nos tel ? » : {sum(1 for t in TEAMS if t['canal'] == '#lyon' and 'toujours pas l' in t['texte'])}")
+    print(f"  clients lyonnais avec un téléphone dans EBP : {sum(bool(r['Tél'].strip()) for r in CLY)} / {len(CLY)}, "
+          f"dont portables (06/07) : {sum(r['Tél'].strip()[:2] in ('06', '07') for r in CLY)}")
+    print(f"  coût des licences pour les 18 techniciens lyonnais : {eur(18 * 39 * 12)}/an (note de déploiement)")
+
+
 # ---------------------------------------------------------------- 11. prospects
 @section("prospects")
 def prospects():
