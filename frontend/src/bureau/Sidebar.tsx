@@ -30,6 +30,12 @@ const ICONES: Record<string, ReactNode> = {
       <path {...trait} d="M7.5 8h7M7.5 11.5h7M7.5 15h4" />
     </>
   ),
+  planning: (
+    <>
+      <rect {...trait} x="3" y="4.5" width="16" height="14" rx="2" />
+      <path {...trait} d="M3 9h16M7.5 2.5v4M14.5 2.5v4" />
+    </>
+  ),
   clients: (
     <>
       <circle {...trait} cx="9.5" cy="9.5" r="5.5" />
@@ -77,6 +83,7 @@ export default function Sidebar({ path, aRappeler, nbMails, queues, nbEnvoyes, s
         <Entree to="/rappels" icone="rappels" libelle="Call-backs" n={aRappeler} actif={path === '/rappels'} />
         <Entree to="/mails" icone="mails" libelle="Inbox" n={nbMails} actif={path === '/mails'} />
         <Entree to="/clients" icone="clients" libelle="Customer file" actif={path.startsWith('/clients')} />
+        <Entree to="/planning" icone="planning" libelle="Planning" actif={path.startsWith('/planning')} />
       </div>
 
       <div className="side-groupe">

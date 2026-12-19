@@ -1,0 +1,115 @@
+/* Planning page. Layout from index.css (vue, liste-tete, fil); prefix pl-. */
+
+.pl-jours button {
+  padding: 0 4px;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+
+.pl-filtre {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--encre-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pl-alerte {
+  margin-block: 0;
+  padding: 10px 14px;
+  border-left: 4px solid #e9b308;
+  border-radius: var(--r);
+  background: #fdf3d7;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pl-grille {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pl-bloc {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--trait);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+}
+
+.pl-bloc h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pl-bloc dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.pl-bloc dt {
+  color: var(--encre-2);
+}
+
+.pl-bloc dd {
+  margin: 0;
+}
+
+.pl-data {
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-muted {
+  margin: 0;
+  color: var(--encre-2);
+  font-size: 14px;
+}
+
+.pl-rouge {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.pl-note {
+  margin: 0;
+  font-size: 14px;
+}
+
+.pl-etat {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pl-etat-received,
+.pl-etat-in_van {
+  background: #e6f4ea;
+  color: #1e6b3a;
+}
+
+.pl-etat-in_warehouse {
+  background: #fdf3d7;
+  color: #7a5a00;
+}
+
+.pl-etat-missing {
+  background: #fdecea;
+  color: #b42318;
+}
+
+@media (max-width: 1100px) {
+  .pl-grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
