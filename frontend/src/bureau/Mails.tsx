@@ -29,7 +29,7 @@ type Reponse = {
 }
 
 const VIDE: Reponse = { brouillon: null, outils: [], escalade: false, resultat: null, etat: 'repos', erreur: null }
-const boiteDe = (m: MailClient) => (m.boite.startsWith('sav-lyon') ? 'SAV Lyon' : 'SAV Paris')
+const boiteDe = (m: MailClient) => (m.boite.startsWith('sav-lyon') ? 'Service desk Lyon' : 'Service desk Paris')
 
 function Detail({
   mail,

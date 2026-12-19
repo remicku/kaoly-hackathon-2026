@@ -6,9 +6,9 @@ import { label } from '../labels'
 import type { Action, ActionRules, FileAction, OutboxMessage } from '../types'
 
 const MONTANT: Record<FileAction, string> = {
-  factures: 'Montant attendu HT',
+  factures: 'Expected amount excl. VAT',
   recouvrement: 'Balance due incl. VAT',
-  renouvellements: 'Prix annuel HT',
+  renouvellements: 'Annual price excl. VAT',
   devis: 'Quote amount excl. VAT',
   relances: 'Quote amount excl. VAT',
 }
@@ -22,12 +22,13 @@ const ECHEANCE: Record<FileAction, string> = {
 }
 
 const SOURCE: Record<string, string> = {
-  facture: 'Facture',
-  contrat: 'Contrat',
-  intervention: 'Intervention',
-  devis: 'Devis',
-  fichier: 'Fichier',
+  facture: 'Invoice',
+  contrat: 'Contract',
+  intervention: 'Visit',
+  devis: 'Quote',
+  fichier: 'Source file',
   page: 'Page',
+  lignes: 'Line sources',
 }
 
 type Props = {
@@ -116,7 +117,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
             </button>
           )}
           <button type="button" className="btn" onClick={onNext}>
-            Suivante
+            Next
           </button>
         </div>
       </header>

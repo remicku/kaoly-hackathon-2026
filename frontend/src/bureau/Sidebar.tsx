@@ -63,13 +63,7 @@ export default function Sidebar({ path, aRappeler, nbMails, queues, nbEnvoyes, s
   return (
     <nav className="side" aria-label="Inboxes">
       <div className="side-tete">
-        <span className="side-logo" aria-hidden="true">
-          B
-        </span>
-        <span className="side-marque">
-          <strong>Brévane</strong>
-          <span>Paris & Lyon office</span>
-        </span>
+        <strong className="side-marque">Brévane</strong>
       </div>
 
       <div className="side-groupe">

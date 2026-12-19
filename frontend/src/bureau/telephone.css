@@ -1,12 +1,12 @@
 /* Téléphone flottant : la ligne de débordement */
 .tel-zone {
   position: fixed;
-  right: 24px;
+  left: 24px; /* en bas à gauche, sur la barre latérale : à droite, il cachait les boutons d'envoi */
   bottom: 24px;
   z-index: 50;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
 }
 .tel-lanceur {
@@ -187,7 +187,7 @@
   100% { box-shadow: 0 0 0 22px rgb(15 110 140 / 0); }
 }
 @media (max-width: 480px) {
-  .tel-zone { right: 12px; bottom: 12px; }
+  .tel-zone { left: 12px; bottom: 12px; }
   .tel { width: min(300px, calc(100vw - 24px)); }
   .tel-ecran { height: min(560px, calc(100vh - 120px)); }
 }

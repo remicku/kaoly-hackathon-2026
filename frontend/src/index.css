@@ -85,30 +85,10 @@ textarea {
   padding: 2px 8px 6px;
 }
 
-.side-logo {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 700;
-}
-
 .side-marque {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.side-marque strong {
+  font-size: 15px;
   font-weight: 600;
-}
-
-.side-marque span {
-  color: var(--encre-3);
-  font-size: 12px;
+  line-height: 1.25;
 }
 
 .side-groupe {
