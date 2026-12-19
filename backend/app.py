@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from backend import config
+from backend import config, state
 from backend.agent.callbacks import router as callbacks_router
 from backend.agent.vapi import router as vapi_router
 from backend.agent.voice import router as voice_router
@@ -32,10 +32,14 @@ DIST = Path(__file__).parent.parent / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(get_data)  # load the CSVs once at startup, not on the first visitor's request
+    state.load()  # call-backs, sent messages, quotes… kept on the volume between deployments (STATE_DIR)
     await asyncio.to_thread(cockpit.warm)  # morning queues (invoices, collection, renewals)
     lots = asyncio.create_task(relances.boucle())  # payment reminders go out on their own, in batches
+    sauvegarde = asyncio.create_task(state.autosave())
     yield
     lots.cancel()
+    sauvegarde.cancel()
+    state.save(force=True)
 
 
 app = FastAPI(title="Brévane 2.0", lifespan=lifespan)
