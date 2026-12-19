@@ -10,7 +10,7 @@
 | **Demo link** | _to be added once recorded against the live URL_ |
 | **AI workflow chart** | [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) (Mermaid, renders on GitHub) |
 
-> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser, once the Vapi line is configured. Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
+> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
 
 ---
 
@@ -39,6 +39,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 1. **Call-backs — the overflow phone line** (Vapi). When every advisor is busy, the AI picks up, identifies the caller (phone number, name, SIRET; asks "which site?" when a number is shared by several restaurants), gives simple facts from the data (technician slot, contract coverage, open invoices) and prepares a quote if asked, **without sending it**. At hang-up, a card appears with the identified customer, the reason, a summary checked by the amount guard, the transcript, the prepared quote and the number to call back.
 2. **Inbox.** Real follow-up e-mails from the Paris and Lyon service desks. **Prepare reply** drafts the answer from the customer's file (real slot, real status); the employee rereads it and clicks **Send**.
 3. **Customer file.** Search by phone, name, brand, town or SIRET across Paris (Sellsy, Sage) and Lyon (EBP): upcoming visits, open invoices and quotes, contracts, equipment and leak-check status, what is waiting in the morning queues, recent visits with the technicians' reports.
+   **Planning.** The 190 visits of the week (December 1–5), day by day: technician, customer, machine, and where the expected part stands, crossing the planning with the warehouse and van stock: received, already in the van, in the warehouse (load it), or not in stock (order it or reschedule). 43 visits need attention this week; technicians on leave on a visit day are flagged.
 4. **Morning work** — queues computed by the engine for the demo date (December 1, 2026):
 
    | Queue | Actions | Amount | Who sends |
@@ -52,7 +53,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
    - **Invoices**: each card has a real invoice page (`/facture/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
    - **Prepare message** asks the LLM for a draft that may only use the card's figures; the same amount guard as the agent blocks anything else.
 5. **Shared state:** when a customer says "I paid" or "I dispute this invoice", the agent pauses or freezes the reminder, and the invoice leaves the collection queue at once. A dispute opens a ticket for accounting and never promises a credit note.
-6. **Morning brief for management** (sidebar **Morning brief**, or `GET /api/brief` and `POST /api/brief/send`): what was handled in the last 24 hours, what waits for a human decision, today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit), and the queues. Deterministic text, sent to the demo inbox.
+6. **Morning brief for management** (sidebar **Morning brief**): key figures (calls taken by the AI, messages sent, decisions waiting, overdue to collect), today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit, parts missing for today's visits), what waits for a human, and the queues, each line linking to the right screen. **Send to management** e-mails the same content (deterministic, no AI) to the demo inbox.
 
 ---
 
@@ -61,11 +62,12 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 Open **[the live app](https://brevane-production.up.railway.app)**.
 
 1. **Inbox** → first e-mail (a Paris restaurant asking when the technician comes) → **Prepare reply** → the agent looks up the file and drafts a reply with the real slot (Friday, December 5, 1:30–3:30 p.m., part received). **Send**: it goes to the demo inbox, never to the restaurant.
-2. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
-3. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
-4. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
-5. **Morning brief** → what the AI handled, what waits for a human, today's risks → **Send to management** (to the demo inbox).
-6. **Phone** (green button, bottom left, when the line is configured) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
+2. **Planning** → Thursday → "Only visits that need attention" → a visit whose part is not in stock, with the warehouse and van counts.
+3. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
+4. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
+5. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
+6. **Morning brief** → what the AI handled, what waits for a human, today's risks → **Send to management** (to the demo inbox).
+7. **Phone** (green button, bottom left) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
 
 Every number on screen can be traced to `data/` through the IDs shown on the cards.
 
@@ -96,11 +98,11 @@ flowchart TD
     end
     subgraph B["3 · Parallel build: 2 humans, each with Claude Code"]
         PLAN --> PA["Person A sessions<br/>data loader · client identity · 15 agent tools<br/>agent loop + amount guard · phone line · inbox<br/>office app redesign · automatic reminders"]
-        PLAN --> PB["Person B sessions<br/>app shell · Docker · outbox · cockpit<br/>invoices · morning brief · customer file"]
+        PLAN --> PB["Person B sessions<br/>app shell · Docker · outbox · cockpit<br/>invoices · morning brief · customer file · planning"]
         PB --> SUB["3 subagents in separate git worktrees<br/>collection + renewals · invoices to issue · quotes"]
     end
     subgraph V["4 · Verification"]
-        TDD["TDD: 172 pytest tests<br/>966 invoices / €800,434 · DSO 72 d · 65 renewals / €85,220<br/>every invoice page total = engine amount"]
+        TDD["TDD: 176 pytest tests<br/>966 invoices / €800,434 · DSO 72 d · 65 renewals / €85,220<br/>every invoice page total = engine amount"]
         BUG["Data bug caught by a failing test<br/>duplicated intervention row: 109 bills, not 110"]
         BENCH["LLM benchmark on real tool calls<br/>latency and free quotas: Gemini · NVIDIA NIM · Groq"]
         UI["Headless Chrome checks<br/>desktop and 390 px"]
@@ -131,7 +133,7 @@ flowchart TD
     end
     ENG --> LLM
     ENG --> Q
-    ENG --> FILE["Customer file · invoice pages · morning brief"]
+    ENG --> FILE["Customer file · planning · invoice pages · morning brief"]
     LLM -. "payment announced · invoice disputed · quote prioritised" .-> Q
     GUARD --> CB["Call-backs: summary · transcript · prepared quote"]
     CB --> ADV["Advisor calls back"]
@@ -161,7 +163,7 @@ flowchart TD
 ```bash
 cp .env.example .env            # add at least one LLM key (GEMINI_API_KEY, NVIDIA_API_KEY or GROQ_API_KEY)
 uv sync
-uv run pytest -q                # 172 tests, no network
+uv run pytest -q                # 176 tests, no network
 uv run uvicorn backend.app:app --reload --port 8000
 # in another terminal, for the front with hot reload:
 pnpm --dir frontend install && API_TARGET=http://localhost:8000 pnpm --dir frontend dev
@@ -175,10 +177,10 @@ Deploy: `scripts/deploy_railway.sh` (Railway CLI, builds the `Dockerfile`).
 |---|---|
 | `backend/engine/` | rules engine: data loader, client identity, service tools, collection, renewals, billing, invoices, quotes, shared follow-ups |
 | `backend/agent/` | agent prompt, tools, loop and amount guard, phone line (Vapi, Twilio), call-back queue |
-| `backend/api/` | HTTP routes: agent, morning queues, automatic reminders, quote and invoice pages, customer file, morning brief |
+| `backend/api/` | HTTP routes: agent, morning queues, automatic reminders, quote and invoice pages, customer file, planning, morning brief |
 | `backend/llm.py`, `backend/llm_compat.py` | Claude client, and the free OpenAI-compatible provider chain |
 | `backend/outbox.py` | every outgoing message, always redirected to the demo recipient |
-| `frontend/src/` | office app: call-backs, inbox and phone (`bureau/`), morning queues (`cockpit/`), customer file (`clients/`) |
+| `frontend/src/` | office app: call-backs, inbox and phone (`bureau/`), morning queues (`cockpit/`), customer file (`clients/`), planning (`planning/`), morning brief (`brief/`) |
 | `research/` | knowledge base, audit script, product plan |
 | `docs/superpowers/` | the implementation plans and specs we executed |
 
