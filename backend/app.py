@@ -16,6 +16,7 @@ from backend.agent.voice import router as voice_router
 from backend.agent.whatsapp import router as whatsapp_router
 from backend.api import cockpit
 from backend.api.agent import router as agent_router
+from backend.api.invoices import router as invoices_router
 from backend.api.quotes import router as quotes_router
 from backend.engine.data import get_data
 from backend.models import OutboxMessage
@@ -49,6 +50,7 @@ def outbox() -> list[OutboxMessage]:
 # is a 404 handler, so it never shadows a route, whatever the order).
 app.include_router(agent_router)
 app.include_router(quotes_router)
+app.include_router(invoices_router)
 app.include_router(whatsapp_router)
 app.include_router(cockpit.router)
 app.include_router(callbacks_router)
