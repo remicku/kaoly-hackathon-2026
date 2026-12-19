@@ -7,7 +7,9 @@ from pathlib import Path
 
 import anthropic
 
-from backend import config, llm
+from types import SimpleNamespace
+
+from backend import config, llm, llm_compat
 from backend.agent import tools as agent_tools
 from backend.engine.data import get_data
 from backend.engine.identity import get_client
@@ -115,32 +117,47 @@ async def _repondre(req: AgentRequest) -> AgentReply:
     new_messages: list = []
     last = None
     try:
-        runner = llm.client.beta.messages.tool_runner(
-            model=config.MODEL,
-            max_tokens=16000,
-            system=PROMPT,
-            tools=agent_tools.TOOLS,
-            messages=[*history, user_msg],
-            output_config={"effort": "low"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            max_iterations=12,
-        )
-        async for message in runner:
-            last = message
-            new_messages.append(message.to_param())
-            tool_results = await runner.generate_tool_call_response()
-            if tool_results:
-                new_messages.append(tool_results)
-    except (anthropic.APIError, TypeError) as e:
+        if llm_compat.enabled():  # pas de clé Anthropic : fournisseurs gratuits compatibles OpenAI (Groq, Gemini…)
+            text, finish, new_messages = await llm_compat.run_tools(
+                PROMPT, [*history, user_msg], agent_tools.TOOLS, max_iterations=12)
+            last = SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason=finish)
+        else:
+            last = await _claude_turn(history, user_msg, new_messages)
+    except (anthropic.APIError, TypeError, llm_compat.LLMUnavailable) as e:
         # TypeError : le SDK la lève quand aucun identifiant n'est configuré (pas de clé API).
-        log.exception("agent: Claude API unavailable")
+        log.exception("agent: LLM unavailable")
         ticket = await _escalader(f"Agent indisponible ({type(e).__name__}).", req)
         return AgentReply(session_id=req.session_id, reponse=INDISPONIBLE_MSG, outils_appeles=[n for n, _ in trace],
                           escalade=True, ticket=ticket)
     finally:
         agent_tools.TRACE.reset(token)
+    return await _finir(req, history, user_msg, trace, new_messages, last)
 
+
+async def _claude_turn(history: list, user_msg: dict, new_messages: list):
+    """Boucle d'outils Claude ; ajoute les messages du tour à new_messages et renvoie le dernier message."""
+    last = None
+    runner = llm.client.beta.messages.tool_runner(
+        model=config.MODEL,
+        max_tokens=16000,
+        system=PROMPT,
+        tools=agent_tools.TOOLS,
+        messages=[*history, user_msg],
+        output_config={"effort": "low"},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        max_iterations=12,
+    )
+    async for message in runner:
+        last = message
+        new_messages.append(message.to_param())
+        tool_results = await runner.generate_tool_call_response()
+        if tool_results:
+            new_messages.append(tool_results)
+    return last
+
+
+async def _finir(req: AgentRequest, history: list, user_msg: dict, trace: list, new_messages: list, last) -> AgentReply:
     called = [n for n, _ in trace]
     outputs = [o for _, o in trace]
     ticket = next((json.loads(o)["ticket"] for n, o in trace if n == "ouvrir_ticket"), None)
