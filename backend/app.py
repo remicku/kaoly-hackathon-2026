@@ -1,15 +1,51 @@
-"""Application FastAPI (version minimale posée par A en attendant B1 : health + routeurs)."""
-from fastapi import FastAPI
+"""FastAPI app: the /api routes plus the React build (frontend/dist), in a single container."""
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
 from backend.api.agent import router as agent_router
+from backend.models import OutboxMessage
+from backend.outbox import OUTBOX
+
+DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
 app = FastAPI(title="Brévane 2.0")
 
 
 @app.get("/api/health")
-async def health() -> dict:
+def health() -> dict:
     return {"ok": True, "today": config.TODAY.isoformat()}
 
 
+@app.get("/api/outbox", response_model=list[OutboxMessage])
+def outbox() -> list[OutboxMessage]:
+    return list(reversed(OUTBOX))
+
+
+# Routers from backend/api/*.py: one line each, anywhere in this file (the front fallback below
+# is a 404 handler, so it never shadows a route, whatever the order).
 app.include_router(agent_router)
+
+
+# ------------------------------------------------------------------ front (React build)
+if (DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def front_fallback(request: Request, exc: StarletteHTTPException):
+    """No route matched a GET outside /api: serve a file of the build, or index.html (front routes)."""
+    path = request.url.path
+    no_route = "endpoint" not in request.scope  # a matched route puts its endpoint in the scope
+    if exc.status_code == 404 and request.method == "GET" and no_route and not path.startswith(("/api/", "/assets/")):
+        file = (DIST / path.lstrip("/")).resolve()
+        if file.is_file() and DIST.resolve() in file.parents:
+            return FileResponse(file)
+        if (DIST / "index.html").is_file():
+            return FileResponse(DIST / "index.html")
+    return await http_exception_handler(request, exc)
