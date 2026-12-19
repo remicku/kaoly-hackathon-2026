@@ -128,3 +128,23 @@ def test_invoice_disputed_by_the_agent_leaves_collection_queue(client, monkeypat
     a = _first(client, "recouvrement")
     followups.dispute_invoice(a["sources"]["facture"])
     assert a["id"] not in [x["id"] for x in client.get("/api/actions?file=recouvrement&limit=500").json()]
+
+
+def test_invoice_mail_carries_the_invoice_link(client, smtp_ok, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_URL", "https://brevane.example")
+    a = _first(client, "factures")
+    m = client.post(f"/api/actions/{a['id']}/send", json={"message": "Objet : Votre facture\n\nBonjour."}).json()
+    assert m["livre"] is True and f"https://brevane.example/facture/{a['sources']['intervention']}" in smtp_ok[0][2]
+
+
+def test_invoice_draft_gets_ttc_and_due_date(client, monkeypatch):
+    a = _first(client, "factures")
+    seen = {}
+
+    async def fake(system, contexte, max_tokens=2000):
+        seen["ctx"], seen["sys"] = contexte, system
+        return "Objet : Facture\n\nBonjour."
+
+    monkeypatch.setattr(llm, "rediger", fake)
+    assert client.post(f"/api/actions/{a['id']}/draft").status_code == 200
+    assert "TTC" in seen["ctx"] and "echeance_paiement" in seen["ctx"] and "pièce jointe" in seen["sys"]

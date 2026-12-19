@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from backend import config, llm, llm_compat, outbox
 from backend.agent.agent import montants_non_sources
-from backend.engine import billing, quotes, receivables, renewals
+from backend.engine import billing, invoices, quotes, receivables, renewals
 from backend.engine.data import get_data
 from backend.engine.followups import is_reminder_blocked
 from backend.models import Action, OutboxMessage
@@ -132,8 +132,9 @@ _TON = {
         "Proposition de renouvellement du contrat de maintenance avant son échéance : remercie le client, rappelle "
         "la formule et le prix annuel, la date d'échéance, et la formule recommandée si elle diffère."),
     "factures": (
-        "Envoi d'une facture d'intervention : rappelle la date et la nature de l'intervention, le montant HT, "
-        "et précise que la facture est jointe."),
+        "Envoi d'une facture d'intervention : rappelle la date et la nature de l'intervention, le total HT, le "
+        "total TTC et la date d'échéance du contexte, et indique que la facture détaillée est consultable par le "
+        "lien placé sous la signature (n'écris pas ce lien toi-même, ne parle pas de pièce jointe)."),
     "devis": (
         "Envoi d'un devis : objet du devis, montant HT, validité 30 jours, et invitation à l'accepter rapidement "
         "pour planifier l'intervention."),
@@ -168,6 +169,11 @@ def _contexte(a: Action) -> dict:
            "echeance": _date(a.echeance),
            "references": {k: v for k, v in a.sources.items() if k != "fichier"},
            "explication_interne": a.raison}
+    if a.file == "factures":
+        f = invoices.build_invoice(get_data(), a.sources["intervention"], config.TODAY)
+        if f:
+            ctx.update(facture={"numero": f.numero, "total_ht": _eur(f.total_ht) + " HT",
+                                "total_ttc": _eur(f.total_ttc) + " TTC", "echeance_paiement": _date(f.echeance)})
     palier = _palier(a)
     if palier:
         ctx.update(palier=receivables.STEP_LABELS.get(palier, palier), jours_de_retard=_jours_retard(a))
@@ -244,6 +250,8 @@ async def send(action_id: str, body: Envoi | None = None) -> OutboxMessage:
     q = quotes.get_quote(a.sources.get("devis", "")) if a.file == "devis" else None
     if q and config.PUBLIC_URL:
         corps += f"\n\nConsulter et accepter le devis : {config.PUBLIC_URL}/devis/{q.id}"
+    if a.file == "factures" and config.PUBLIC_URL:
+        corps += f"\n\nVotre facture détaillée : {config.PUBLIC_URL}/facture/{a.sources['intervention']}"
     m = await outbox.send("email", a.client.email or "adresse client inconnue", b.objet, corps, action_id=a.id)
     state = _STATE.setdefault(a.id, {})
     state["message"] = texte
