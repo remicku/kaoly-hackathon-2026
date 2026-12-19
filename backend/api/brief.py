@@ -13,6 +13,7 @@ from backend import config, outbox
 from backend.agent import callbacks
 from backend.api import cockpit
 from backend.engine.data import day, get_data
+from backend.engine.reality import reality_check
 from backend.models import OutboxMessage
 
 router = APIRouter()
@@ -208,6 +209,12 @@ def compose(today: D.date | None = None) -> dict:
 def brief_preview() -> dict:
     """Aperçu du brief du matin (objet, texte, sections)."""
     return compose()
+
+
+@router.get("/api/brief/reality")
+def brief_reality() -> list[dict]:
+    """Ce que disent les entretiens contre ce que montrent les données (chiffres recalculés par le moteur)."""
+    return reality_check(get_data(), config.TODAY)
 
 
 @router.post("/api/brief/send", response_model=OutboxMessage)
