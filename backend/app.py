@@ -1,4 +1,6 @@
 """FastAPI app: the /api routes plus the React build (frontend/dist), in a single container."""
+import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -10,12 +12,21 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend import config
 from backend.api.agent import router as agent_router
 from backend.api.quotes import router as quotes_router
+from backend.engine.data import get_data
 from backend.models import OutboxMessage
 from backend.outbox import OUTBOX
 
 DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
-app = FastAPI(title="Brévane 2.0")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await asyncio.to_thread(get_data)  # load the CSVs once at startup, not on the first visitor's request
+    yield
+
+
+app = FastAPI(title="Brévane 2.0", lifespan=lifespan)
 
 
 @app.get("/api/health")
