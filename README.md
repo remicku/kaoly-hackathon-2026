@@ -91,22 +91,22 @@ Every number on screen can be traced to `data/` through the IDs shown on the car
 
 ```mermaid
 flowchart LR
-    subgraph R["1 · Research · 10:00–12:00<br/>Rémi + Claude Code"]
+    subgraph R["1 · Research · 10:00–12:00<br/>Rémi + Claude Code (Claude Opus)"]
         direction TB
         RAW["20 raw French exports<br/>Paris: Sellsy + Sage<br/>Lyon: EBP (; + BOM, decimal commas)"] --> AUDIT["audit_brevane.py<br/>recomputes every figure<br/>from the raw files"]
         DOCS["13 memos + 15 interviews"] --> KB
         AUDIT --> KB["KNOWLEDGE_BASE.md<br/>what people say<br/>vs what the data shows"]
     end
-    subgraph P["2 · Plan · 12:00–12:25<br/>Quentin + Claude Code"]
+    subgraph P["2 · Plan · 12:00–12:25<br/>Quentin + Claude Code (Claude Opus)"]
         direction TB
         PLAN["Two-person implementation plan<br/>shared pydantic + TypeScript contract<br/>explicit file ownership"]
         PLAN --> TFIRST["Tests written first<br/>from the knowledge-base numbers"]
     end
-    subgraph B["3 · Parallel build · 12:25–16:20<br/>one Claude Code session per builder"]
+    subgraph B["3 · Parallel build · 12:25–16:20<br/>one Claude Code session (Claude Opus) per builder"]
         direction TB
         PA["Quentin<br/>data loader · client identity<br/>15 agent tools · amount guard<br/>overflow phone line (Vapi) · call-backs<br/>office app · automatic reminders"]
         PB["Rémi<br/>Docker + Railway · outbox<br/>LLM provider chain · invoice pages<br/>customer file · morning brief<br/>planning · checks & warranties"]
-        PB --> SUB["3 Claude Code subagents<br/>one git worktree each<br/>collection + renewals<br/>invoices to issue · quotes"]
+        PB --> SUB["3 Claude Code subagents (Claude Opus)<br/>one git worktree each<br/>collection + renewals<br/>invoices to issue · quotes"]
     end
     subgraph V["4 · Verification"]
         direction TB
@@ -155,7 +155,7 @@ flowchart TD
 ```
 
 **Key choices:**
-- **Models and roles:** Claude Code for research, planning, coding and review, in parallel sessions plus subagents. At runtime the LLM only understands and writes: tool calls go to the engine, and a guard rejects any euro amount that no tool returned. Payment reminders use no LLM at all. Free OpenAI-compatible providers (Gemini, NVIDIA NIM, Groq) chain automatically when one hits its quota; we picked the models by measuring real tool calls, not by reputation.
+- **Models and roles:** Claude Code with Claude Opus for research, planning, coding and review, in parallel sessions plus subagents. At runtime the LLM only understands and writes: tool calls go to the engine, and a guard rejects any euro amount that no tool returned. Payment reminders use no LLM at all. Free OpenAI-compatible providers (Gemini, NVIDIA NIM, Groq) chain automatically when one hits its quota; we picked the models by measuring real tool calls, not by reputation.
 - **Orchestration:** a written plan with a shared data contract let the two builders and three subagents work in parallel; file ownership was explicit to limit conflicts.
 - **Verification:** tests were written first from the knowledge-base figures; when a number did not match (110 vs 109 bills), we traced it to a duplicated row in `interventions_idf.csv` instead of adjusting the test.
 
