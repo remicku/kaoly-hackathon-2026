@@ -96,6 +96,35 @@
   font-size: 14px;
 }
 
+/* Numéro à rappeler dans l'en-tête de la carte. */
+.fil-tel {
+  color: var(--accent-fonce);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Fiche reprise sous la carte d'un rappel (onglet Call-backs). */
+.fiche-appelant {
+  display: grid;
+  gap: 12px;
+}
+
+.fiche-appelant-tete {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fiche-appelant-tete .intertitre {
+  margin-bottom: 0;
+}
+
+.fiche-appelant-tete a {
+  color: var(--accent-fonce);
+  font-size: 13px;
+}
+
 @media (max-width: 1100px) {
   .cl-grille {
     grid-template-columns: minmax(0, 1fr);

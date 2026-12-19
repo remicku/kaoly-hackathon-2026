@@ -1,14 +1,45 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { get } from '../api'
+import { FicheBlocs } from '../clients/ClientsPage'
 import { dateHeure, formatEur, quand } from '../format'
 import { ORIGINE_LABELS, RAPPEL_LABELS, label } from '../labels'
-import type { Rappel } from '../types'
+import { Link } from '../router'
+import type { ClientSheet, Rappel } from '../types'
 import { Avatar, LigneBoite, Squelette, Vide, Vue } from '../ui'
 
 const duree = (s: number | null) => (s === null ? null : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`)
-const nomDe = (r: Rappel) => r.client?.nom ?? r.numero ?? 'Hidden number'
+const nomDe = (r: Rappel) =>
+  r.client?.nom ?? r.numero ?? (r.origine === 'navigateur' ? 'Browser call' : 'Hidden number')
+/** Numéro à rappeler : celui qui a appelé, sinon celui du client reconnu pendant l'appel (appel navigateur). */
+const aComposer = (r: Rappel) => r.numero ?? r.client?.telephone ?? null
+
+/** La fiche du client reconnu pendant l'appel, pour rappeler en ayant tout sous les yeux (une clé par client). */
+function FicheAppelant({ clientId }: { clientId: string }) {
+  const [fiche, setFiche] = useState<ClientSheet | null>(null)
+  const [erreur, setErreur] = useState(false)
+  useEffect(() => {
+    get<ClientSheet>(`/api/clients/${encodeURIComponent(clientId)}`).then(setFiche, () => setErreur(true))
+  }, [clientId])
+  return (
+    <section className="fiche-appelant" aria-label="Customer file">
+      <header className="fiche-appelant-tete">
+        <h2 className="intertitre">Customer file</h2>
+        <Link to={`/clients/${encodeURIComponent(clientId)}`}>Open the full file</Link>
+      </header>
+      {erreur ? (
+        <p className="note">The customer file could not be loaded.</p>
+      ) : !fiche ? (
+        <Squelette />
+      ) : (
+        <FicheBlocs s={fiche} />
+      )}
+    </section>
+  )
+}
 
 function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) {
   const d = duree(r.duree_s)
+  const tel = aComposer(r)
   return (
     <article className="fil">
       <header className="fil-tete">
@@ -18,6 +49,8 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
             <span>{r.client ? r.client.nom : 'Unidentified customer'}</span>
             {r.client && <span className="tag">{r.client.site}</span>}
             <span className={`tag tag-${r.statut}`}>{RAPPEL_LABELS[r.statut] ?? label(r.statut)}</span>
+            {tel && <a className="fil-tel" href={`tel:${tel.replace(/\s/g, '')}`}>{tel}</a>}
+            {r.client?.email && <span>{r.client.email}</span>}
           </p>
         </div>
         {r.statut !== 'traite' && (
@@ -27,9 +60,9 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
                 Mark as handled
               </button>
             )}
-            {r.numero && (
-              <a className="btn btn-primaire" href={`tel:${r.numero}`}>
-                Rappeler
+            {tel && (
+              <a className="btn btn-primaire" href={`tel:${tel.replace(/\s/g, '')}`}>
+                Call back
               </a>
             )}
           </div>
@@ -43,7 +76,8 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
             <div className="message-qui">
               <strong>Phone desk</strong>
               <span>
-                {r.numero ? `Call from ${r.numero}` : 'Hidden number'}, {ORIGINE_LABELS[r.origine] ?? label(r.origine)}
+                {r.numero ? `Call from ${r.numero}, ` : r.origine === 'telephone' ? 'Hidden number, ' : ''}
+                {ORIGINE_LABELS[r.origine] ?? label(r.origine)}
                 {d ? `, ${d}` : ''}
               </span>
             </div>
@@ -73,7 +107,12 @@ function Detail({ r, onTraite }: { r: Rappel; onTraite: (id: string) => void }) 
             </a>
           )}
           {r.ticket && <p className="note">Passed to an advisor, ticket {r.ticket}.</p>}
+          {!tel && r.statut !== 'en_cours' && (
+            <p className="note">No number to call back: the caller was not identified during the call.</p>
+          )}
         </section>
+
+        {r.client && <FicheAppelant key={r.client.id} clientId={r.client.id} />}
 
         {r.transcription.length > 0 && (
           <section className="transcription" aria-label="Transcript">
