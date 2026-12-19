@@ -312,10 +312,15 @@ async def test_quote_status_pending(data):
 - Produit :
   - `app.py` : `app = FastAPI()`, `GET /api/health`, `GET /api/outbox`, montage de `frontend/dist` en statique avec retour vers `index.html` pour les routes front ; inclusion des routeurs `backend/api/*.py` (une ligne chacun).
   - `outbox.py` : `async def send(canal: Literal["email","whatsapp"], destinataire_prevu: str, objet: str, corps: str, action_id: str | None = None) -> OutboxMessage` : remplace toujours le destinataire par `DEMO_EMAIL` / `DEMO_WHATSAPP` ; e-mail via `SMTP_URL` si défini, WhatsApp via l'API Twilio si configurée ; sinon `livre=False` avec `erreur="canal non configuré"` (jamais de faux succès) ; `OUTBOX: list[OutboxMessage]`.
+    - Lire la config **au moment de l'appel** : `from backend import config` puis `config.DEMO_EMAIL` (le test fait `monkeypatch.setattr(config, ...)`, donc pas de `from backend.config import DEMO_EMAIL`). `config.py` n'expose ni `SMTP_URL` ni `TWILIO_*` : les lire dans `os.environ` (le `.env` y est déjà chargé par `config.py`).
+    - Si `DEMO_EMAIL` / `DEMO_WHATSAPP` est vide : `livre=False`, `erreur="destinataire démo non configuré"`. Ne jamais retomber sur `destinataire_prevu`.
   - `App.tsx` : accueil avec 2 entrées (« Je suis un client » → `/client`, « Je suis au bureau » → `/bureau`), bandeau « Données au {today} · mode démo ».
   - `api.ts` : `get<T>(path)`, `post<T>(path, body)` sur chemins relatifs.
   - `Dockerfile` : étape 1 `node:20` + pnpm → `frontend/dist` ; étape 2 `python:3.12-slim` + uv, copie `backend/`, `data/`, `frontend/dist`, `CMD uvicorn backend.app:app --host 0.0.0.0 --port 7860`. En-tête YAML du `README` du Space : `sdk: docker`, `app_port: 7860`.
   - `deploy_hf.sh` : `hf upload <org>/<space> . --repo-type=space --exclude "node_modules/*" ".env" ".git/*"`.
+    - L'en-tête YAML du Space (`sdk: docker`, `app_port: 7860`) va dans un fichier à part, `scripts/space_README.md`, envoyé comme `README.md` du Space (`hf upload <org>/<space> scripts/space_README.md README.md --repo-type=space`). Le `README.md` du dépôt GitHub reste sans en-tête, parce que les juges le lisent (B7).
+    - En local, `pnpm` n'est pas installé (Node 26 n'inclut plus corepack) : `npm i -g pnpm`. La CLI `hf` est disponible via `uvx --from huggingface_hub hf`.
+  - **Ordre de livraison** : A a déjà fusionné A1 et A2 et enchaîne sur A3, qui ajoute une ligne à `backend/app.py`. Pousser d'abord `app.py` + `/api/health` + le squelette `frontend/` (`types.ts`, `labels.ts`, `api.ts`), puis outbox, Docker et déploiement.
 
 - [ ] **Étape 0 : front et Docker, sans Python (≈ 20–30 min, pendant que A pose le socle)**
   - `pnpm create vite frontend --template react-ts`, puis `App.tsx` (accueil à 2 entrées) et `api.ts`.
@@ -428,6 +433,8 @@ def test_deadline_is_six_weeks(data):
     - `contrat` : `{"Essentiel": (480, 60), "Confort": (890, 110), "Premium": (1450, 190)}` × nombre d'équipements du client dans le parc ; `note` = « dépensé hors contrat sur 12 mois : X € » (factures d'intervention du client) ;
     - `remplacement` : médiane des `montant_ht` des devis **acceptés** de même `objet` ; `estimation=True` ; `note` = « estimation basée sur N devis similaires » ;
     - TVA 20 % ; `statut = "a_valider"` si `total_ht > QUOTE_AUTO_SEND_MAX_HT`, sinon `"envoye"` après envoi par l'appelant.
+    - Réutiliser ce que A2 a déjà fusionné dans `backend/engine/service.py` : `TARIF` (déplacement, taux horaire, contrôle par site), `coverage()` pour la formule de l'équipement et `equipments()` pour le nombre d'équipements. Ne pas recopier les tarifs.
+    - `remplacement` : l'objet de devis correspondant à un équipement est `"Remplacement " + type.lower()` (ex. EQ-100040 « Vitrine réfrigérée » → « Remplacement vitrine réfrigérée », 89 devis acceptés) ; sinon repli sur « Remplacement équipement ».
   - `save_quote(q: Quote) -> Quote`, `get_quote(id) -> Quote | None`, `accept_quote(id) -> Quote` (stockage en mémoire `QUOTES`).
   - `quote_actions(d, today) -> list[Action]` : devis `a_envoyer` de `devis.csv` + devis créés par l'agent en `a_valider` ; `file="devis"` ; ceux de `PRIORITY_QUOTES` en tête.
   - `GET /devis/{id}` : page HTML lisible sur mobile (lignes, HT, TVA, TTC, validité 30 jours, bouton « J'accepte le devis ») ; `POST /api/quotes/{id}/accept`.
