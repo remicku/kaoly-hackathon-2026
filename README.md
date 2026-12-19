@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Team name** | _to be filled_ |
+| **Team name** | **Forward Deployed Builders** |
 | **Builders** | Rémi Brenaut ([@remicku](https://github.com/remicku)) · Quentin Lauret ([@quentin-lauret](https://github.com/quentin-lauret)) |
 | **Live app (1 click, no login)** | **[https://brevane-production.up.railway.app](https://brevane-production.up.railway.app)** |
 | **Demo link** | _to be added once recorded against the live URL_ |
