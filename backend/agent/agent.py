@@ -17,8 +17,9 @@ from backend.models import AgentReply, AgentRequest, Quote
 
 log = logging.getLogger(__name__)
 
+_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8").replace(
-    "{today}", config.TODAY.strftime("%d/%m/%Y"))
+    "{today}", f"{_JOURS[config.TODAY.weekday()]} {config.TODAY.strftime('%d/%m/%Y')}")
 SESSIONS: dict[str, list] = {}
 _LOCKS: dict[str, asyncio.Lock] = {}
 
