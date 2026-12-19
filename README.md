@@ -10,7 +10,7 @@
 | **Demo link** | _to be added once recorded against the live URL_ |
 | **AI workflow chart** | [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) (Mermaid, renders on GitHub) |
 
-> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
+> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, **Checks & warranties**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
 
 ---
 
@@ -40,6 +40,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 2. **Inbox.** Real follow-up e-mails from the Paris and Lyon service desks. **Prepare reply** drafts the answer from the customer's file (real slot, real status); the employee rereads it and clicks **Send**.
 3. **Customer file.** Search by phone, name, brand, town or SIRET across Paris (Sellsy, Sage) and Lyon (EBP): upcoming visits, open invoices and quotes, contracts, equipment and leak-check status, what is waiting in the morning queues, recent visits with the technicians' reports.
    **Planning.** The 190 visits of the week (December 1–5), day by day: technician, customer, machine, and where the expected part stands, crossing the planning with the warehouse and van stock: received, already in the van, in the warehouse (load it), or not in stock (order it or reschedule). 43 visits need attention this week; technicians on leave on a visit day are flagged.
+   **Checks & warranties.** Refrigerant leak checks due under the EU F-gas rules (every 12 months above 5 t CO₂e, every 6 months above 50 t), from the fleet file and the visit history: 3,818 machines never checked or overdue, €507k of billable checks outside contracts. And the 84 manufacturer warranty claims: 22 pending for a median 231 days (€5.5k to chase), 11 refused because they were filed too late (€2.6k lost).
 4. **Morning work** — queues computed by the engine for the demo date (December 1, 2026):
 
    | Queue | Actions | Amount | Who sends |
@@ -62,7 +63,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 Open **[the live app](https://brevane-production.up.railway.app)**.
 
 1. **Inbox** → first e-mail (a Paris restaurant asking when the technician comes) → **Prepare reply** → the agent looks up the file and drafts a reply with the real slot (Friday, December 5, 1:30–3:30 p.m., part received). **Send**: it goes to the demo inbox, never to the restaurant.
-2. **Planning** → Thursday → "Only visits that need attention" → a visit whose part is not in stock, with the warehouse and van counts.
+2. **Planning** → Thu 3 → "Only visits that need attention" → a visit whose part is not in stock, with the warehouse and van counts.
 3. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 4. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
 5. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
@@ -97,12 +98,12 @@ flowchart TD
         KB --> PLAN["Two-person implementation plan<br/>shared pydantic + TypeScript contract<br/>tests written from the knowledge-base numbers"]
     end
     subgraph B["3 · Parallel build: 2 humans, each with Claude Code"]
-        PLAN --> PA["Person A sessions<br/>data loader · client identity · 15 agent tools<br/>agent loop + amount guard · phone line · inbox<br/>office app redesign · automatic reminders"]
-        PLAN --> PB["Person B sessions<br/>app shell · Docker · outbox · cockpit<br/>invoices · morning brief · customer file · planning"]
+        PLAN --> PA["Person A sessions<br/>data loader · client identity · 15 agent tools<br/>agent loop + amount guard · phone line · inbox<br/>office app redesign · automatic reminders · English UI"]
+        PLAN --> PB["Person B sessions<br/>app shell · Docker · outbox · cockpit · invoices<br/>morning brief · customer file · planning<br/>checks & warranties · state volume"]
         PB --> SUB["3 subagents in separate git worktrees<br/>collection + renewals · invoices to issue · quotes"]
     end
     subgraph V["4 · Verification"]
-        TDD["TDD: 176 pytest tests<br/>966 invoices / €800,434 · DSO 72 d · 65 renewals / €85,220<br/>every invoice page total = engine amount"]
+        TDD["TDD: 181 pytest tests<br/>966 invoices / €800,434 · DSO 72 d · 65 renewals / €85,220<br/>every invoice page total = engine amount"]
         BUG["Data bug caught by a failing test<br/>duplicated intervention row: 109 bills, not 110"]
         BENCH["LLM benchmark on real tool calls<br/>latency and free quotas: Gemini · NVIDIA NIM · Groq"]
         UI["Headless Chrome checks<br/>desktop and 390 px"]
@@ -133,12 +134,14 @@ flowchart TD
     end
     ENG --> LLM
     ENG --> Q
-    ENG --> FILE["Customer file · planning · invoice pages · morning brief"]
+    ENG --> FILE["Customer file · planning + stock · leak checks · warranty claims<br/>invoice pages · morning brief"]
     LLM -. "payment announced · invoice disputed · quote prioritised" .-> Q
     GUARD --> CB["Call-backs: summary · transcript · prepared quote"]
     CB --> ADV["Advisor calls back"]
     GUARD --> MAILD["Drafted reply, reread by an employee"]
     MAILD --> OUT["Outbox → demo inbox (Resend)<br/>never a real customer"]
+    CB --> VOL[("Railway volume<br/>call-backs · messages · quotes · queue state")]
+    OUT --> VOL
     HUMAN --> OUT
     AUTO --> OUT
 ```
@@ -152,7 +155,7 @@ flowchart TD
 
 ## 6. Architecture, external services, credits
 
-- **Hosting:** one Docker image on Railway: FastAPI serves the API and the React build (no CORS, relative URLs only).
+- **Hosting:** one Docker image on Railway: FastAPI serves the API and the React build (no CORS, relative URLs only); a Railway volume keeps the app's state across deployments.
 - **Backend:** Python 3.12, FastAPI, pydantic v2, uv, pytest. Data loaded in memory at startup (Paris `,` CSVs; Lyon `;` + UTF-8 BOM, French decimals).
 - **Frontend:** Vite + React + TypeScript, English UI, works down to 390 px, no technical identifier on screen (`frontend/src/labels.ts`).
 - **External APIs:** Google Gemini, NVIDIA NIM, Groq (OpenAI-compatible chat completions); Anthropic Claude (optional); Vapi (phone line and browser call: speech recognition and voice); Resend (e-mail over HTTPS).
@@ -163,7 +166,7 @@ flowchart TD
 ```bash
 cp .env.example .env            # add at least one LLM key (GEMINI_API_KEY, NVIDIA_API_KEY or GROQ_API_KEY)
 uv sync
-uv run pytest -q                # 176 tests, no network
+uv run pytest -q                # 181 tests, no network
 uv run uvicorn backend.app:app --reload --port 8000
 # in another terminal, for the front with hot reload:
 pnpm --dir frontend install && API_TARGET=http://localhost:8000 pnpm --dir frontend dev
@@ -177,17 +180,18 @@ Deploy: `scripts/deploy_railway.sh` (Railway CLI, builds the `Dockerfile`).
 |---|---|
 | `backend/engine/` | rules engine: data loader, client identity, service tools, collection, renewals, billing, invoices, quotes, shared follow-ups |
 | `backend/agent/` | agent prompt, tools, loop and amount guard, phone line (Vapi, Twilio), call-back queue |
-| `backend/api/` | HTTP routes: agent, morning queues, automatic reminders, quote and invoice pages, customer file, planning, morning brief |
+| `backend/api/` | HTTP routes: agent, morning queues, automatic reminders, quote and invoice pages, customer file, planning, checks and warranties, morning brief |
 | `backend/llm.py`, `backend/llm_compat.py` | Claude client, and the free OpenAI-compatible provider chain |
 | `backend/outbox.py` | every outgoing message, always redirected to the demo recipient |
-| `frontend/src/` | office app: call-backs, inbox and phone (`bureau/`), morning queues (`cockpit/`), customer file (`clients/`), planning (`planning/`), morning brief (`brief/`) |
+| `backend/state.py` | saves and reloads the app's state on the Railway volume between deployments |
+| `frontend/src/` | office app: call-backs, inbox and phone (`bureau/`), morning queues (`cockpit/`), customer file (`clients/`), planning (`planning/`), checks and warranties (`compliance/`), morning brief (`brief/`) |
 | `research/` | knowledge base, audit script, product plan |
 | `docs/superpowers/` | the implementation plans and specs we executed |
 
 ### Known limits
 
 - Free LLM tiers have quotas; when every provider is out, the agent says so and hands over to a human with a ticket.
-- State (sent messages, call-back cards, created quotes) is in memory and resets on redeploy; the demo date is fixed to December 1, 2026.
+- Call-back cards, sent messages, created quotes, tickets and queue states are saved on a Railway volume (`STATE_DIR`, written within 5 seconds of a change and on shutdown) and reloaded at startup, so a redeploy loses nothing. The demo date is fixed to December 1, 2026.
 - The phone line needs a Vapi account (public key, assistant, number); without it the phone button stays hidden. A real switchboard would forward calls to it only when every advisor is busy.
 - The customer e-mails, company names and technicians' reports are Brévane's own data and stay in French; everything the app writes is in English.
 
