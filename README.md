@@ -78,12 +78,26 @@ Every number on screen can be traced to `data/` through the IDs shown on the car
 
 ---
 
-## 4. Business value
+## 4. Business value: what it is worth, who pays, and why they would sign on Monday
 
-- **Cash:** the 966 overdue invoices nobody ever reminded (€800k) now get a reminder with the right tone for their stage, without anyone clicking; chains are asked to go through their head office. Bringing the payment delay from 72 to 50 days frees about €1.06M (knowledge base, §6.8).
-- **Revenue kept:** renewal offers go out 60 days before expiry (84% renew with an offer vs 33% without); quotes go out the same day instead of 5–7 days later; invoices leave before the 6-week limit, with a detailed invoice the customer can check.
-- **Time and service:** the 13,795 calls that nobody picked up now reach an AI that answers the simple questions and leaves the advisor a ready-to-use call-back card; "when is he coming?" e-mails get a drafted answer in seconds; the customer file replaces the round trip between Sellsy, Sage, EBP and the planning.
-- **Beyond Brévane:** the split (rules compute, the model talks, a human signs where it matters) fits any SMB whose processes live in spreadsheets and in two people's heads.
+**The target set by the court:** a recovery plan by June 30, 2027 that brings back ≈ €1M a year of net income, and cash from H1 2027, with no hiring, no firing and no investment above €10k without the administrator's approval.
+
+| What the app does (live today) | Value, from the raw data | Who uses it on Monday |
+|---|---|---|
+| Automatic payment reminders, never-reminded first | 966 invoices (€800k) never reminded; bringing the payment delay back to 50 days frees **≈ €1.06M of cash, once**, more than the €800k overdraft the bank refused | credit controller, CFO |
+| Invoices to issue before the 6-week limit | **€64k right now**, then ≈ €120k a year that is lost today | billing assistant, Lyon office |
+| Renewal offers 60 days before expiry | 84% renew with an offer, 33% without; 75 contracts (€99k a year) due within 90 days; ≈ €120k a year kept | contract manager |
+| Quotes sent the same day | 42% accepted when sent within 2 days vs 27% after 14 days; ≈ €150–300k a year of extra margin (a correlation, stated as such) | sales admin |
+| Leak checks due and warranty claims | €507k of billable checks outside contracts (≈ €125k a year at 25% uptake); 22 warranty claims to chase | quality manager, purchaser |
+| Overflow phone line, drafted replies, customer file, planning | ≈ 8 hours a day of "human cable" work removed (contract checks, arrival-time questions, "where is my quote?", one-by-one reminders, part arrivals: times declared in the interviews), i.e. one of the two refused hires | advisors, planners |
+
+**Total:** ≈ **€0.5–0.7M a year** of recurring value plus **≈ €1.06M of cash once**, from features that run today on Brévane's data. Estimates come from [`research/KNOWLEDGE_BASE.md`](research/KNOWLEDGE_BASE.md) §6–7; the amounts do not add up with certainty and are stated as orders of magnitude.
+
+**Price and cost:** €790 a month (€9,480 a year), below the €10k threshold the court set, so the question of the administrator's approval does not even come up. Running cost: the voice line is the main one, ≈ 6,900 overflow calls a year × 3 minutes ≈ €150–230 a month at Vapi's per-minute rates; the LLMs run on free tiers today. **Payback on day one:** the 305 invoices in the first queue (€64k) pay for six years of the product.
+
+**Beyond Brévane:** this is the third layer of Kaoly's loop. The audit ([`research/audit_brevane.py`](research/audit_brevane.py)) finds the leaks, the rules engine is the company's rules written as code, and the agents run the workflows with a human signing where money is at stake. For another SMB, Kaoly's audit fills in new rules (contract scope, price grid, deadlines, reminder stages); the agent, the amount guard, the outbox and the screens stay the same.
+
+**What comes next:** the same engine can see what nobody sees today. In this week's data, the defrost heater that blocks La Table Sakura's visit on December 5 is out of stock in both warehouses, yet one sits in another technician's van: crossing every van with the planning turns a rescheduled visit into a hand-over. And the leak checks become a new recurring service line, sold from a list the app already builds (3,818 machines due).
 
 ---
 
