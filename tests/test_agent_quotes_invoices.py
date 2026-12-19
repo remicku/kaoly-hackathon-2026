@@ -113,3 +113,26 @@ async def test_large_quote_waits_for_adv_and_sends_nothing(data, isolated_stores
 async def test_quote_engine_refusal_is_reported_not_raised(data, isolated_stores):
     out = json.loads(await creer_devis(client_id="CLI-10008", type="contrat", formule="Gold"))
     assert "Gold" in out["erreur"] and not quotes.QUOTES
+
+
+async def test_duplicate_invoice_requires_the_callers_account(data, isolated_stores, monkeypatch):
+    from backend.agent.tools import envoyer_facture
+
+    monkeypatch.setattr(config, "DEMO_EMAIL", "demo@example.org")
+    numero = _open_invoice(data, "411LY0106")
+    out = json.loads(await envoyer_facture(numero=numero, client_id=""))
+    assert "erreur" in out and "ttc" not in out and not isolated_stores
+
+
+async def test_agent_quote_waiting_for_adv_can_be_expedited(data, isolated_stores):
+    from backend.agent.tools import relancer_devis_interne
+
+    q = quotes.save_quote(quotes.price_quote(data, "CLI-10008", "reparation", date(2026, 12, 1), "EQ-100045",
+                                             ["COMP-KAL-142"], 3.0).model_copy(update={"statut": "a_valider"}))
+    try:
+        out = json.loads(await relancer_devis_interne(devis_id=q.id, date_limite="2026-12-04"))
+        assert "erreur" not in out and PRIORITY_QUOTES[q.id] == date(2026, 12, 4)
+        action, = [a for a in quotes.quote_actions(data, date(2026, 12, 1)) if a.sources.get("devis") == q.id]
+        assert action.echeance == date(2026, 12, 4)
+    finally:
+        PRIORITY_QUOTES.pop(q.id, None)

@@ -31,3 +31,62 @@ async def test_agent_without_credentials_escalates_instead_of_crashing(monkeypat
     monkeypatch.setattr(llm, "client", fake)
     r = await repondre(AgentRequest(session_id="nocreds", message="il arrive quand ?"))
     assert r.escalade is True and r.ticket and "conseiller" in r.reponse
+
+
+def test_guard_blocks_invented_amount_written_with_euros_or_eur():
+    assert montants_non_sources("Cela fait 250 euros, ou 300 EUR.", ['{"total_ht": 171.0}']) == ["250 euros", "300 EUR"]
+
+
+def test_guard_accepts_sourced_amount_written_with_euros():
+    assert montants_non_sources("Le total est de 1 176,38 euros.", ['{"total_ht": 1176.38}']) == []
+
+
+# --- tours sans réponse exploitable : escalade réelle (ticket), jamais une promesse dans le vide ---
+
+import pytest
+
+
+class _FakeRunner:
+    def __init__(self, messages):
+        self._it = iter(messages)
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        try:
+            return next(self._it)
+        except StopIteration:
+            raise StopAsyncIteration
+
+    async def generate_tool_call_response(self):
+        return None
+
+
+def _message(stop_reason, text):
+    from types import SimpleNamespace
+
+    content = [SimpleNamespace(type="text", text=text)] if text else []
+    return SimpleNamespace(stop_reason=stop_reason, content=content,
+                           to_param=lambda: {"role": "assistant", "content": text or "…"})
+
+
+@pytest.mark.parametrize("stop_reason,text", [
+    ("refusal", ""),               # refus du modèle
+    ("max_tokens", "Je regarde"),  # réponse coupée
+    ("tool_use", "Je vérifie"),    # plafond d'itérations atteint au milieu des outils
+    ("end_turn", ""),              # fin de tour sans texte
+])
+async def test_unusable_turn_escalates_with_a_real_ticket(monkeypatch, data, stop_reason, text):
+    from types import SimpleNamespace
+
+    from backend import llm
+    from backend.agent.agent import ESCALADE_MSG, repondre
+    from backend.agent.tools import TICKETS
+    from backend.models import AgentRequest
+
+    runner = SimpleNamespace(tool_runner=lambda **_: _FakeRunner([_message(stop_reason, text)]))
+    monkeypatch.setattr(llm, "client", SimpleNamespace(beta=SimpleNamespace(messages=runner)))
+    r = await repondre(AgentRequest(session_id=f"unusable-{stop_reason}", message="il arrive quand ?"))
+    assert r.escalade is True and r.reponse == ESCALADE_MSG
+    assert r.ticket in TICKETS and TICKETS[r.ticket]["service"] == "sav"

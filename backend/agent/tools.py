@@ -327,28 +327,39 @@ async def relancer_devis_interne(devis_id: str, date_limite: str) -> str:
         date_limite: Date limite donnée par le client, au format AAAA-MM-JJ (calculée depuis la date du jour).
     """
     d = get_data()
-    row = next((r for r in d.devis if r["devis_id"].upper() == devis_id.strip().upper()), None)
-    if row is None:
-        return _out("relancer_devis_interne", {"erreur": f"devis {devis_id} introuvable"})
+    wanted = devis_id.strip().upper()
     try:
         limite = date.fromisoformat(date_limite.strip())
     except ValueError:
         return _out("relancer_devis_interne", {"erreur": "date_limite attendue au format AAAA-MM-JJ"})
-    prioritize_quote(row["devis_id"], limite)
-    return _out("relancer_devis_interne", {"devis_id": row["devis_id"], "date_limite": limite,
+    try:
+        from backend.engine.quotes import QUOTES
+    except ImportError:
+        QUOTES = {}
+    # Devis chiffré par l'agent (DQ-…), que statut_devis liste aussi : en file ADV tant qu'il est à valider.
+    agent_quote = next((q for q in QUOTES.values() if q.id.upper() == wanted), None)
+    if agent_quote is not None and agent_quote.statut != "a_valider":
+        return _out("relancer_devis_interne", {"devis_id": agent_quote.id, "statut": agent_quote.statut,
+                                               "message": "devis déjà envoyé au client : rien à relancer"})
+    row = next((r for r in d.devis if r["devis_id"].upper() == wanted), None)
+    found = agent_quote.id if agent_quote is not None else (row["devis_id"] if row else None)
+    if found is None:
+        return _out("relancer_devis_interne", {"erreur": f"devis {devis_id} introuvable"})
+    prioritize_quote(found, limite)
+    return _out("relancer_devis_interne", {"devis_id": found, "date_limite": limite,
                                            "message": "devis remonté en tête de la file ADV"})
 
 
-async def envoyer_facture(numero: str, client_id: str = "") -> str:
+async def envoyer_facture(numero: str, client_id: str) -> str:
     """Renvoie un duplicata de facture au client par e-mail.
 
     Args:
         numero: Numéro de la facture (FA… pour Paris, LY-F… pour Lyon).
-        client_id: Identifiant du client qui demande.
+        client_id: Identifiant du client qui demande (renvoyé par identifier_client).
     """
     d = get_data()
     inv = find_invoice(d, numero)
-    if inv is None or (client_id and not _owns(d, client_id, inv["client_id"])):
+    if inv is None or not _owns(d, client_id, inv["client_id"]):
         return _out("envoyer_facture", {"erreur": f"facture {numero} introuvable pour ce client"})
     try:
         from backend.outbox import send

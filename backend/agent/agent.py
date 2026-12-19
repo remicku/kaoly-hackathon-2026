@@ -26,7 +26,7 @@ GARDE_FOU_MSG = ("Je préfère faire vérifier ce point par un conseiller avant 
 INDISPONIBLE_MSG = ("Notre assistant est momentanément indisponible. Je transmets votre demande à un conseiller, "
                     "qui revient vers vous rapidement.")
 
-_AMOUNT_IN_REPLY = re.compile(r"\d[\d \u00a0\u202f.,]*\s?€")
+_AMOUNT_IN_REPLY = re.compile(r"(\d[\d \u00a0\u202f.,]*?)\s?(?:€|(?i:euros?|eur)\b)")
 _NUM_IN_SOURCE = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
 
 
@@ -58,7 +58,7 @@ def montants_non_sources(reponse: str, sorties_outils: list[str]) -> list[str]:
     bad = []
     for m in _AMOUNT_IN_REPLY.finditer(reponse):
         raw = m.group(0).strip()
-        v = _parse_amount(raw)
+        v = _parse_amount(m.group(1))
         if v is not None and v not in sources:
             bad.append(raw)
     return bad
@@ -92,6 +92,12 @@ def _quote_from(trace: list[tuple[str, str]]) -> Quote | None:
             except (ValueError, TypeError):
                 return None
     return None
+
+
+async def _escalader(motif: str, req: AgentRequest) -> str:
+    """Ouvre le ticket SAV d'une escalade décidée par le code (et non par le modèle) ; renvoie sa référence."""
+    out = await agent_tools.ouvrir_ticket("sav", f"{motif} Message du client : {req.message}", req.client_id or "")
+    return json.loads(out)["ticket"]
 
 
 async def repondre(req: AgentRequest) -> AgentReply:
@@ -129,9 +135,7 @@ async def _repondre(req: AgentRequest) -> AgentReply:
     except (anthropic.APIError, TypeError) as e:
         # TypeError : le SDK la lève quand aucun identifiant n'est configuré (pas de clé API).
         log.exception("agent: Claude API unavailable")
-        ticket = json.loads(await agent_tools.ouvrir_ticket(
-            "sav", f"Agent indisponible ({type(e).__name__}). Message du client : {req.message}",
-            req.client_id or ""))["ticket"]
+        ticket = await _escalader(f"Agent indisponible ({type(e).__name__}).", req)
         return AgentReply(session_id=req.session_id, reponse=INDISPONIBLE_MSG, outils_appeles=[n for n, _ in trace],
                           escalade=True, ticket=ticket)
     finally:
@@ -140,18 +144,21 @@ async def _repondre(req: AgentRequest) -> AgentReply:
     called = [n for n, _ in trace]
     outputs = [o for _, o in trace]
     ticket = next((json.loads(o)["ticket"] for n, o in trace if n == "ouvrir_ticket"), None)
-    if last is None or last.stop_reason in ("refusal", "max_tokens"):
+    reponse = "".join(b.text for b in last.content if b.type == "text").strip() if last else ""
+    # Refus, réponse coupée, plafond d'itérations atteint au milieu des outils, ou tour sans texte :
+    # le message promet un conseiller, donc un ticket existe toujours.
+    if last is None or last.stop_reason not in ("end_turn", "stop_sequence") or not reponse:
+        if ticket is None:
+            ticket = await _escalader(
+                f"Réponse de l'agent inexploitable ({last.stop_reason if last else 'aucun message'}).", req)
         history.extend([user_msg, {"role": "assistant", "content": ESCALADE_MSG}])
         return AgentReply(session_id=req.session_id, reponse=ESCALADE_MSG, outils_appeles=called,
                           escalade=True, ticket=ticket)
 
-    reponse = "".join(b.text for b in last.content if b.type == "text").strip()
     bad = montants_non_sources(reponse, outputs)
     if bad:
         log.warning("agent: unsourced amounts blocked: %s", bad)
-        ticket = json.loads(await agent_tools.ouvrir_ticket(
-            "sav", f"Réponse bloquée par le garde-fou (montants non sourcés : {', '.join(bad)}). "
-                   f"Message du client : {req.message}", req.client_id or ""))["ticket"]
+        ticket = await _escalader(f"Réponse bloquée par le garde-fou (montants non sourcés : {', '.join(bad)}).", req)
         # Ce tour est remplacé par l'escalade (ajout en fin d'historique seulement).
         history.extend([user_msg, {"role": "assistant", "content": GARDE_FOU_MSG}])
         return AgentReply(session_id=req.session_id, reponse=GARDE_FOU_MSG, outils_appeles=called + ["garde_fou"],
