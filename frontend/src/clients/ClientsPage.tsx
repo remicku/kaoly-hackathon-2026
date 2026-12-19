@@ -1,5 +1,4 @@
-// Fiche client : recherche (téléphone, nom, enseigne, ville, SIRET) puis tout le dossier sur une page.
-// Autonome : à brancher comme onglet du bureau (<ClientsPage />), ou avec clientId pour ouvrir une fiche.
+// Customer file: search (phone, name, brand, town, SIRET), then the whole account on one page.
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../api'
 import { formatDateCourte, formatEur } from '../format'
@@ -40,21 +39,21 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
 
   return (
     <div className="cl-page">
-      <h1 className="cl-h1">Fiche client</h1>
+      <h1 className="cl-h1">Customer file</h1>
       <div className="cl-search">
-        <label htmlFor="cl-q">Rechercher un client</label>
+        <label htmlFor="cl-q">Find a customer</label>
         <input
           id="cl-q"
           className="cl-input"
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Téléphone, nom, enseigne, ville ou SIRET (Paris et Lyon)"
+          placeholder="Phone, name, brand, town or SIRET (Paris and Lyon)"
           autoComplete="off"
         />
         {results && (
-          <ul className="cl-results" aria-label="Résultats">
-            {results.length === 0 && <li className="cl-muted cl-pad">Aucun client ne correspond.</li>}
+          <ul className="cl-results" aria-label="Results">
+            {results.length === 0 && <li className="cl-muted cl-pad">No customer matches.</li>}
             {results.map((c) => (
               <li key={c.id}>
                 <button
@@ -78,7 +77,7 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
           {erreur}
         </p>
       )}
-      {selected && !sheet && !erreur && <p className="cl-muted">Chargement de la fiche…</p>}
+      {selected && !sheet && !erreur && <p className="cl-muted">Loading the customer file…</p>}
       {sheet && <Fiche s={sheet} />}
     </div>
   )
@@ -92,7 +91,7 @@ function Fiche({ s }: { s: ClientSheet }) {
       <header className="cl-tete">
         <h2 id="cl-nom">{c.nom}</h2>
         <p className="cl-muted">
-          {[c.enseigne && c.enseigne !== c.nom ? c.enseigne : null, c.ville, `site de ${c.site}`]
+          {[c.enseigne && c.enseigne !== c.nom ? c.enseigne : null, c.ville, `${c.site} site`]
             .filter(Boolean)
             .join(' · ')}
         </p>
@@ -102,14 +101,14 @@ function Fiche({ s }: { s: ClientSheet }) {
           {c.siret && <span className="cl-data">SIRET {c.siret}</span>}
         </p>
         {c.autres_comptes.length > 0 && (
-          <p className="cl-alerte">Même SIRET que : {c.autres_comptes.join(', ')} (doublon de compte).</p>
+          <p className="cl-alerte">Same SIRET as {c.autres_comptes.join(', ')} (duplicate account).</p>
         )}
       </header>
 
       <div className="cl-grille">
-        <Bloc titre="Prochaines interventions">
+        <Bloc titre="Upcoming visits">
           {s.interventions_a_venir.length === 0 ? (
-            <p className="cl-muted">Aucune intervention prévue.</p>
+            <p className="cl-muted">No visit planned.</p>
           ) : (
             <ul className="cl-liste">
               {s.interventions_a_venir.map((x) => (
@@ -118,40 +117,40 @@ function Fiche({ s }: { s: ClientSheet }) {
                     {formatDateCourte(x.date)} · {x.creneau}
                   </strong>{' '}
                   {label(x.type)}
-                  {x.technicien_prenom && <> avec {x.technicien_prenom}</>}
+                  {x.technicien_prenom && <> with {x.technicien_prenom}</>}
                   <span className={`cl-tag${x.statut === 'en_attente_piece' ? ' cl-tag-attente' : ''}`}>
                     {label(x.statut)}
                   </span>
-                  {x.piece_libelle && <span className="cl-muted"> · pièce : {x.piece_libelle}</span>}
+                  {x.piece_libelle && <span className="cl-muted"> · part: {x.piece_libelle}</span>}
                 </li>
               ))}
             </ul>
           )}
         </Bloc>
 
-        <Bloc titre="Compte">
+        <Bloc titre="Account">
           <p>
-            Reste dû : <strong className="cl-data">{formatEur(s.compte.total_du)}</strong> TTC
+            Balance due: <strong className="cl-data">{formatEur(s.compte.total_du)}</strong> incl. VAT
           </p>
           {s.compte.factures_ouvertes.length > 0 && (
             <ul className="cl-liste">
               {s.compte.factures_ouvertes.map((f) => (
                 <li key={f.numero}>
-                  <span className="cl-data">{f.numero}</span> · {formatEur(f.ttc)} TTC · échue le{' '}
+                  <span className="cl-data">{f.numero}</span> · {formatEur(f.ttc)} incl. VAT · due{' '}
                   {formatDateCourte(f.echeance)}
-                  {f.jours_retard > 0 && <span className="cl-retard"> · {f.jours_retard} j de retard</span>}
-                  <span className="cl-muted"> · {f.relances} relance(s)</span>
+                  {f.jours_retard > 0 && <span className="cl-retard"> · {f.jours_retard} days overdue</span>}
+                  <span className="cl-muted"> · {f.relances} reminder(s)</span>
                 </li>
               ))}
             </ul>
           )}
           {s.compte.devis.length > 0 && (
             <>
-              <h4>Devis</h4>
+              <h4>Quotes</h4>
               <ul className="cl-liste">
                 {s.compte.devis.map((d) => (
                   <li key={d.devis_id}>
-                    {d.objet} · {formatEur(d.montant_ht)} HT <span className="cl-tag">{label(d.statut)}</span>
+                    {d.objet} · {formatEur(d.montant_ht)} excl. VAT <span className="cl-tag">{label(d.statut)}</span>
                   </li>
                 ))}
               </ul>
@@ -159,16 +158,16 @@ function Fiche({ s }: { s: ClientSheet }) {
           )}
         </Bloc>
 
-        <Bloc titre={`Contrats${actifs.length ? ` (${actifs.length} actif${actifs.length > 1 ? 's' : ''})` : ''}`}>
+        <Bloc titre={`Contracts${actifs.length ? ` (${actifs.length} active)` : ''}`}>
           {s.contrats.length === 0 ? (
-            <p className="cl-muted">Aucun contrat : interventions facturées au tarif hors contrat.</p>
+            <p className="cl-muted">No contract: visits billed at the standard rates.</p>
           ) : (
             <ul className="cl-liste">
               {s.contrats.map((k) => (
                 <li key={k.contrat_id}>
                   <strong>{k.formule}</strong> · {label(k.statut)}
-                  {k.date_fin && <> · jusqu'au {formatDateCourte(k.date_fin)}</>}
-                  {k.prix_annuel_ht !== null && <> · {formatEur(k.prix_annuel_ht)} HT/an</>}
+                  {k.date_fin && <> · until {formatDateCourte(k.date_fin)}</>}
+                  {k.prix_annuel_ht !== null && <> · {formatEur(k.prix_annuel_ht)} excl. VAT/year</>}
                   <span className="cl-muted"> · {label(k.reconduction)}</span>
                 </li>
               ))}
@@ -176,14 +175,14 @@ function Fiche({ s }: { s: ClientSheet }) {
           )}
         </Bloc>
 
-        <Bloc titre={`Équipements (${s.equipements.length})`}>
+        <Bloc titre={`Equipment (${s.equipements.length})`}>
           <ul className="cl-liste">
             {s.equipements.map((e) => (
               <li key={e.equipement_id}>
                 {e.type} {e.marque} {e.modele}
                 <span className="cl-muted">
                   {' '}
-                  · {e.contrat_id ? 'sous contrat' : 'hors contrat'}
+                  · {e.contrat_id ? 'under contract' : 'no contract'}
                   {e.localisation ? ` · ${e.localisation}` : ''}
                 </span>
               </li>
@@ -191,15 +190,15 @@ function Fiche({ s }: { s: ClientSheet }) {
           </ul>
           {s.controles_fluides.some((x) => x.statut === 'en_retard' || x.statut === 'jamais') && (
             <p className="cl-alerte">
-              Contrôle d'étanchéité à faire :{' '}
+              Leak check due:{' '}
               {s.controles_fluides.filter((x) => x.statut === 'en_retard' || x.statut === 'jamais').length}{' '}
-              équipement(s).
+              machine(s).
             </p>
           )}
         </Bloc>
 
         {s.actions_en_cours.length > 0 && (
-          <Bloc titre="En attente dans le cockpit">
+          <Bloc titre="Waiting in the morning queues">
             <ul className="cl-liste">
               {s.actions_en_cours.map((a) => (
                 <li key={a.id}>
@@ -210,9 +209,9 @@ function Fiche({ s }: { s: ClientSheet }) {
           </Bloc>
         )}
 
-        <Bloc titre="Dernières interventions">
+        <Bloc titre="Recent visits">
           {s.interventions_recentes.length === 0 ? (
-            <p className="cl-muted">Aucune intervention réalisée.</p>
+            <p className="cl-muted">No visit yet.</p>
           ) : (
             <ul className="cl-liste">
               {s.interventions_recentes.map((x) => (
