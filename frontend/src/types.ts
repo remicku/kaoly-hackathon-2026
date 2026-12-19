@@ -113,3 +113,25 @@ export interface ActionRules {
   validation_requise: string | null
   destinataire_prevu: string | null
 }
+
+export interface Replique {
+  auteur: 'client' | 'ia'
+  texte: string
+}
+
+// Appel pris par l'IA quand la ligne est pleine (backend/models.py, Rappel).
+export interface Rappel {
+  id: string
+  call_sid: string
+  debut: string
+  duree_s: number | null
+  origine: 'telephone' | 'navigateur'
+  numero: string | null
+  client: ClientRef | null
+  motif: string | null
+  recap: string | null
+  transcription: Replique[]
+  devis: Quote | null
+  ticket: string | null
+  statut: 'en_cours' | 'a_rappeler' | 'traite'
+}

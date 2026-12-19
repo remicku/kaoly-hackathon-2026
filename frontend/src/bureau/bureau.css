@@ -444,3 +444,38 @@
     max-height: none;
   }
 }
+
+/* ---- File des rappels ---- */
+.ag-rappel-a_rappeler {
+  border-left: 4px solid var(--ag-accent, #0b6bcb);
+}
+.ag-rappel-traite {
+  opacity: 0.7;
+}
+.ag-rappel-motif,
+.ag-rappel-recap {
+  margin: 0;
+  line-height: 1.5;
+}
+.ag-transcription summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.ag-transcription ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ag-replique-auteur {
+  font-weight: 600;
+}
+a.ag-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
