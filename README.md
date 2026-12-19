@@ -143,6 +143,8 @@ What is not real, and we say so: the data are Kaoly's synthetic Brévane exports
 
 **Beyond Brévane:** this is the third layer of Kaoly's loop. The audit ([`research/audit_brevane.py`](research/audit_brevane.py)) finds the leaks, the rules engine is the company's rules written as code, and the agents run the workflows: fixed templates filled by the engine go out on their own, and a person approves anything the AI priced. For another SMB, Kaoly's audit fills in new rules (contract scope, price grid, deadlines, reminder stages); the agent, the amount guard, the outbox and the screens stay the same.
 
+**Plugging in another SMB (what is reusable, what is not):** Brévane is the first company on this code, not a generic product yet. What moves to the next company with renaming and new wording: the amount guard (`montants_non_sources`), the LLM provider chain with fallback (`backend/llm_compat.py`), the outbox and its demo redirect (`backend/outbox.py`), the automatic batch sender (`backend/api/relances.py`), state persistence (`backend/state.py`) and the phone flow from call to call-back card (`backend/agent/vapi.py`, `backend/agent/callbacks.py`). What Kaoly's audit rewrites for each company: the data loader and the rules in `backend/engine/` (≈ 1,600 lines), pinned by tests against the audit's figures, plus the agent's prompt and tools. Next step: move the rules (price grid, contract scope, deadlines, reminder stages) into one configuration file per company.
+
 **What comes next:** the same engine can see what nobody sees today. In this week's data, the defrost heater that blocks La Table Sakura's visit on December 5 is out of stock in both warehouses, yet one sits in another technician's van: crossing every van with the planning turns a rescheduled visit into a hand-over. And the leak checks become a new recurring service line, sold from a list the app already builds (3,818 machines due).
 
 
@@ -154,7 +156,7 @@ What is not real, and we say so: the data are Kaoly's synthetic Brévane exports
 4. **What if a customer says "I paid" or "I dispute this invoice"?** The agent pauses or freezes the reminder at once and the invoice leaves the collection queue; a dispute opens a ticket for accounting and never promises a credit note.
 5. **What if the LLM providers are down?** The chain moves to the next provider on a quota or server error (Gemini, NVIDIA NIM, Groq); when all are out, the agent says so and opens a ticket for a human.
 6. **Why is everything in English?** The jury is English-speaking. Brévane's own data (customer e-mails, technicians' reports) stays in French, and the engine reads it as is.
-7. **How would Kaoly reuse it?** The agent, the amount guard, the outbox, the automatic batches and the screens do not depend on Brévane; the rules (contract scope, price grid, deadlines, reminder stages) are what Kaoly's audit would write for the next SMB.
+7. **Is it plug-and-play for another SMB?** Not yet, and we say so: the pattern is reusable, the code is written for Brévane today. See *Plugging in another SMB* in section 4.
 
 ---
 
