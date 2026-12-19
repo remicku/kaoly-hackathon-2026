@@ -7,7 +7,7 @@
 | **Team name** | **Forward Deployed Builders** |
 | **Builders** | Rémi Brenaut ([@remicku](https://github.com/remicku)) · Quentin Lauret ([@quentin-lauret](https://github.com/quentin-lauret)) |
 | **Live app (1 click, no login)** | **[https://brevane-production.up.railway.app](https://brevane-production.up.railway.app)** |
-| **Demo link** | **[Watch the demo on YouTube](https://youtu.be/q3uHQVP1Bn0)** |
+| **Demo link** | **[Watch the demo on YouTube](https://youtu.be/T2zMOXZgSbA)** |
 | **AI orchestration chart** | [`docs/assets/ai-orchestration-chart.png`](docs/assets/ai-orchestration-chart.png) (below), Mermaid sources in [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) |
 
 ![AI orchestration chart: how we built it with AI, and how AI runs inside the product](docs/assets/ai-orchestration-chart.png)
