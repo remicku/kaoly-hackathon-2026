@@ -174,8 +174,20 @@ def test_token_is_a_jwt_for_the_twiml_app(monkeypatch):
 
 
 def test_config_hides_browser_call_when_unconfigured(monkeypatch, data):
-    for k in [*VOICE_ENV, "TWILIO_VOICE_NUMBER"]:
+    for k in [*VOICE_ENV, "TWILIO_VOICE_NUMBER", "VAPI_PHONE_NUMBER", "VAPI_PUBLIC_KEY", "VAPI_ASSISTANT_ID"]:
         monkeypatch.delenv(k, raising=False)
     body = _api_client().get("/api/voice/config").json()
-    assert body["numero"] is None and body["navigateur"] is False
+    assert body["numero"] is None and body["navigateur"] is False and body["vapi"] is None
     assert len(body["clients_exemples"]) == 3 and set(body["clients_exemples"][0]) == {"nom", "site"}
+
+
+def test_config_offers_vapi_browser_call(monkeypatch, data):
+    for k in VOICE_ENV:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.delenv("TWILIO_VOICE_NUMBER", raising=False)
+    monkeypatch.setenv("VAPI_PHONE_NUMBER", "+14155550100")
+    monkeypatch.setenv("VAPI_PUBLIC_KEY", "pub-test")
+    monkeypatch.setenv("VAPI_ASSISTANT_ID", "asst-test")
+    body = _api_client().get("/api/voice/config").json()
+    assert body["numero"] == "+14155550100" and body["navigateur"] is True
+    assert body["vapi"] == {"public_key": "pub-test", "assistant_id": "asst-test"}

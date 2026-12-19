@@ -209,9 +209,12 @@ def _browser_ready() -> bool:
 @router.get("/api/voice/config")
 async def voice_config() -> dict:
     """Bandeau de démo : numéro de la ligne, appel navigateur possible, clients à incarner."""
+    vapi_key, vapi_assistant = os.environ.get("VAPI_PUBLIC_KEY"), os.environ.get("VAPI_ASSISTANT_ID")
+    vapi = {"public_key": vapi_key, "assistant_id": vapi_assistant} if vapi_key and vapi_assistant else None
     return {
-        "numero": os.environ.get("TWILIO_VOICE_NUMBER") or None,
-        "navigateur": _browser_ready(),
+        "numero": os.environ.get("TWILIO_VOICE_NUMBER") or os.environ.get("VAPI_PHONE_NUMBER") or None,
+        "navigateur": _browser_ready() or vapi is not None,
+        "vapi": vapi,  # appel navigateur par Vapi (clé publique, faite pour le navigateur)
         "clients_exemples": [{"nom": c["nom"], "site": c["site"]} for c in demo_clients()[:3]],
     }
 
