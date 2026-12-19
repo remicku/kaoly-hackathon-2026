@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
 from backend.api.agent import router as agent_router
+from backend.api.quotes import router as quotes_router
 from backend.models import OutboxMessage
 from backend.outbox import OUTBOX
 
@@ -30,6 +31,7 @@ def outbox() -> list[OutboxMessage]:
 # Routers from backend/api/*.py: one line each, anywhere in this file (the front fallback below
 # is a 404 handler, so it never shadows a route, whatever the order).
 app.include_router(agent_router)
+app.include_router(quotes_router)
 
 
 # ------------------------------------------------------------------ front (React build)
