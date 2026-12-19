@@ -76,7 +76,7 @@ async def finaliser(call_sid: str, duree_s: int | None) -> Rappel | None:
     if r.ticket:
         contexte += f"\n\nRequest passed on to the team: {r.ticket}"
     try:
-        texte = await llm.rediger(RECAP_SYSTEM, contexte, max_tokens=600)
+        texte = await llm.rediger(RECAP_SYSTEM, contexte, max_tokens=2000)
     except Exception:  # API indisponible, quota… la transcription reste lisible
         log.exception("récap de l'appel %s impossible", call_sid)
         texte = ""
