@@ -1,4 +1,5 @@
 """Boucle de l'agent client : Claude + outils du moteur de règles, garde-fou des montants."""
+import asyncio
 import json
 import logging
 import re
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8").replace(
     "{today}", config.TODAY.strftime("%d/%m/%Y"))
 SESSIONS: dict[str, list] = {}
+_LOCKS: dict[str, asyncio.Lock] = {}
 
 ESCALADE_MSG = "Je transmets votre demande à un conseiller, qui revient vers vous rapidement."
 GARDE_FOU_MSG = ("Je préfère faire vérifier ce point par un conseiller avant de vous donner un chiffre. "
@@ -71,6 +73,8 @@ def _user_text(req: AgentRequest, first_turn: bool) -> str:
         if ref:
             parts.append(f"[Appelant déjà identifié : client_id={ref.id}, {ref.nom} ({ref.site})"
                          + (f", téléphone {ref.telephone}" if ref.telephone else "") + "]")
+        elif req.telephone:
+            parts.append(f"[Numéro de l'appelant : {req.telephone}]")
         if req.canal == "email":
             parts.append("[Rédigez une réponse par e-mail : formule d'appel, corps court, signature "
                          "« Le service client Brévane ».]")
@@ -91,6 +95,13 @@ def _quote_from(trace: list[tuple[str, str]]) -> Quote | None:
 
 
 async def repondre(req: AgentRequest) -> AgentReply:
+    """Un tour de conversation ; les tours d'une même session passent l'un après l'autre."""
+    lock = _LOCKS.setdefault(req.session_id, asyncio.Lock())
+    async with lock:
+        return await _repondre(req)
+
+
+async def _repondre(req: AgentRequest) -> AgentReply:
     history = SESSIONS.setdefault(req.session_id, [])
     user_msg = {"role": "user", "content": _user_text(req, first_turn=not history)}
     trace: list[tuple[str, str]] = []

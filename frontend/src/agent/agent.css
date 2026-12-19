@@ -409,6 +409,27 @@
   color: var(--ag-warn);
 }
 
+/* WhatsApp */
+.ag-whatsapp {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ag-line);
+  border-radius: 10px;
+  background: var(--ag-card);
+}
+.ag-wa-liste {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.92rem;
+}
+.ag-wa-numero {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 @media (max-width: 760px) {
   .ag-page {
     padding: 16px 12px 32px;

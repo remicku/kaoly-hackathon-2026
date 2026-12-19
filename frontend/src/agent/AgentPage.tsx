@@ -3,6 +3,7 @@ import { get } from "../api";
 import Chat from "./Chat";
 import type { DemoClient } from "./Chat";
 import Mails from "./Mails";
+import WhatsappDemo from "./WhatsappDemo";
 import "./agent.css";
 
 type Choix = { client: DemoClient | null; cle: string };
@@ -90,6 +91,7 @@ export default function AgentPage() {
                 <span className="ag-carte-situation">Numéro non reconnu : l'agent doit identifier le client.</span>
               </button>
             )}
+            <WhatsappDemo />
           </aside>
 
           <div className="ag-zone">

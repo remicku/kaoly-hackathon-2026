@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
+from backend.agent.whatsapp import router as whatsapp_router
 from backend.api.agent import router as agent_router
 from backend.api.quotes import router as quotes_router
 from backend.models import OutboxMessage
@@ -32,6 +33,7 @@ def outbox() -> list[OutboxMessage]:
 # is a 404 handler, so it never shadows a route, whatever the order).
 app.include_router(agent_router)
 app.include_router(quotes_router)
+app.include_router(whatsapp_router)
 
 
 # ------------------------------------------------------------------ front (React build)
