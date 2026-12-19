@@ -3,6 +3,7 @@ import { get, post } from '../api'
 import BriefPage from '../brief/BriefPage'
 import ClientsPage from '../clients/ClientsPage'
 import PlanningPage from '../planning/PlanningPage'
+import CompliancePage from '../compliance/CompliancePage'
 import FileView from '../cockpit/CockpitPage'
 import Envoyes from '../cockpit/Outbox'
 import { FILE_LABELS } from '../labels'
@@ -18,7 +19,7 @@ const FILES = Object.keys(FILE_LABELS) as FileAction[]
 function boite(path: string): string {
   if (path === '/mails' || path === '/envoyes') return path
   if (path === '/clients' || /^\/clients\/[\w-]+$/.test(path)) return path
-  if (path === '/brief') return path
+  if (path === '/brief' || path === '/compliance') return path
   if (path === '/planning' || /^\/planning\/[\w-]+$/.test(path)) return path
   const f = path.match(/^\/travail\/(\w+)$/)?.[1]
   if (f && FILES.includes(f as FileAction)) return path
@@ -87,6 +88,7 @@ export default function BureauPage({ serveurKo }: { serveurKo: boolean }) {
         {path.startsWith('/clients') && <ClientsPage clientId={path.split('/')[2]} />}
         {path === '/brief' && <BriefPage onSent={chargerOutbox} />}
         {path.startsWith('/planning') && <PlanningPage planifId={path.split('/')[2]} />}
+        {path === '/compliance' && <CompliancePage />}
         {file && (
           <FileView
             key={file}
