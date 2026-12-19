@@ -71,9 +71,9 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 
    The figures of the automatic queues go down as the batches go out: the morning brief shows the live count and amount.
 
-   - **Automatic messages**: fixed templates filled with the engine's figures (no free text, so nothing to reread and no invented amount), sent in batches of `RELANCE_AUTO_LOT` every `RELANCE_AUTO_INTERVALLE_MIN` minutes, taking turns between queues, only while someone has the app open (nobody on the app, nothing goes out), and never more than `EMAIL_MAX_JOUR` e-mails a day. Payment reminders have one tone per stage (courteous, reminder, phone call, formal notice); only the formal notice cites the €40 fixed recovery fee and article L441-10 of the French Commercial Code. A renewal offer recalls the plan, the annual price and the expiry date, and suggests Confort when breakdowns made Essentiel costly, without quoting a price. A quote follow-up recalls the amount and the validity date, or offers an updated quote once it has expired. A message whose date has not come yet is shown as scheduled. Each automatic queue lists what went out (« Sent automatically », with the exact e-mail), what is coming (with its send date and exact text) and what was excluded (« Don't send »). `RELANCE_AUTO=0` puts everything back in the manual queues, where a formal notice then needs the validator's name.
+   - **Automatic messages**: fixed templates filled with the engine's figures (no free text, so nothing to reread and no invented amount), sent in batches of `AUTO_SEND_BATCH` every `AUTO_SEND_INTERVAL_MIN` minutes, taking turns between queues, only while someone has the app open (nobody on the app, nothing goes out), and never more than `EMAIL_DAILY_CAP` e-mails a day. Payment reminders have one tone per stage (courteous, reminder, phone call, formal notice); only the formal notice cites the €40 fixed recovery fee and article L441-10 of the French Commercial Code. A renewal offer recalls the plan, the annual price and the expiry date, and suggests Confort when breakdowns made Essentiel costly, without quoting a price. A quote follow-up recalls the amount and the validity date, or offers an updated quote once it has expired. A message whose date has not come yet is shown as scheduled. Each automatic queue lists what went out ("Sent automatically", with the exact e-mail), what is coming (with its send date and exact text) and what was excluded ("Don't send"). `AUTO_SEND=0` puts everything back in the manual queues, where a formal notice then needs the validator's name.
    - **Quotes priced by the AI** (phone, e-mail, chat) are never sent by the AI: each waits in **Quotes to send** with a ready e-mail; a person types their name and clicks **Approve and send**, and the quote leaves with its one-click acceptance link.
-   - **Invoices**: each card has a real invoice page (`/facture/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
+   - **Invoices**: each card has a real invoice page (`/invoice/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
    - **Prepare message** asks the LLM for a draft that may only use the card's figures; the same amount guard as the agent blocks anything else.
 5. **Shared state:** when a customer says "I paid" or "I dispute this invoice", the agent pauses or freezes the reminder, and the invoice leaves the collection queue at once. A dispute opens a ticket for accounting and never promises a credit note.
 6. **Morning brief for management** (sidebar **Morning brief**): key figures (calls taken by the AI, messages sent, decisions waiting, overdue to collect), today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit, parts missing for today's visits), what waits for a human, and the queues, each line linking to the right screen. **Send to management** e-mails the same content (deterministic, no AI) to the demo inbox. Below, **What people say vs what the data shows**: six claims quoted word for word from the managers' interviews, each next to the figure the engine recomputes from the raw files and a verdict drawn from it (the CFO's "DSO around 50 days" is 73; "our quotes go out in 48 hours" is 6 days; "we lose one call out of three on Monday mornings" is confirmed at 32%).
@@ -88,7 +88,7 @@ Open **[the live app](https://brevane-production.up.railway.app)**.
 2. **Planning** → Thu 3 → "Only visits that need attention" → a visit whose part is not in stock, with the warehouse and van counts.
 3. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 4. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
-5. **Renewals** (or Collections, Quote follow-ups, Quotes to send) → the panel on top counts what went out on its own and when the next batch leaves → open a « Sent automatically » row to read the exact e-mail, or an « Automatic » row to see the message and its send date.
+5. **Renewals** (or Collections, Quote follow-ups, Quotes to send) → the panel on top counts what went out on its own and when the next batch leaves → open a "Sent automatically" row to read the exact e-mail, or an "Automatic" row to see the message and its send date.
 6. **Morning brief** → what the AI handled, what waits for a human, today's risks, and what the managers said in their interviews against what the data shows → **Send to management** (to the demo inbox).
 7. **Phone** (green button, bottom left) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
 
@@ -102,11 +102,11 @@ Nothing on screen is written by hand: each figure comes from the engine on `data
 | Figure | Recompute it |
 |---|---|
 | 305 invoices to issue (€64,230), 2,339 overdue invoices to chase, 75 renewals, 34 quotes, 78 quote follow-ups | [`/api/queues`](https://brevane-production.up.railway.app/api/queues) |
-| Automatic messages sent and waiting, next batch | [`/api/relances/auto`](https://brevane-production.up.railway.app/api/relances/auto) |
+| Automatic messages sent and waiting, next batch | [`/api/auto-send`](https://brevane-production.up.railway.app/api/auto-send) |
 | Interview claims against the raw data (DSO, quotes in 48 h, Monday calls…) | [`/api/brief/reality`](https://brevane-production.up.railway.app/api/brief/reality) |
 | Morning brief, as e-mailed to management | [`/api/brief`](https://brevane-production.up.railway.app/api/brief) |
-| 3,818 leak checks due, €507k billable outside contracts | [`/api/controles`](https://brevane-production.up.railway.app/api/controles) → `resume` |
-| 84 warranty claims, 22 pending | [`/api/garanties`](https://brevane-production.up.railway.app/api/garanties) → `resume` |
+| 3,818 leak checks due, €507k billable outside contracts | [`/api/leak-checks`](https://brevane-production.up.railway.app/api/leak-checks) → `summary` |
+| 84 warranty claims, 22 pending | [`/api/warranties`](https://brevane-production.up.railway.app/api/warranties) → `summary` |
 | The week's visits and part status | [`/api/planning`](https://brevane-production.up.railway.app/api/planning) |
 | A customer across Paris and Lyon | [`/api/clients/search?q=Fratelli`](https://brevane-production.up.railway.app/api/clients/search?q=Fratelli) |
 
@@ -152,7 +152,7 @@ What is not real, and we say so: the data are Kaoly's synthetic Brévane exports
 
 1. **Are the amounts real?** They come from the engine on `data/` at request time (links above). Tests pin the knowledge-base figures: 966 invoices / €800,434 never reminded, 305 invoices to issue, invoice page total = engine amount.
 2. **Can the model invent an amount?** It can write one, but it cannot send it: `montants_non_sources` (`backend/agent/agent.py`) blocks any euro amount that no tool returned and hands the case to a human with a ticket. The automatic messages use fixed templates with no LLM at all.
-3. **What does the app do on its own?** Payment reminders (formal notice included), renewal offers at D-60, quote follow-ups at D+7 and the quotes written by the sales team, from fixed templates filled by the engine. A quote priced by the AI never leaves without a person's name. `RELANCE_AUTO=0` stops every automatic send and puts the messages back in the queues for validation.
+3. **What does the app do on its own?** Payment reminders (formal notice included), renewal offers at D-60, quote follow-ups at D+7 and the quotes written by the sales team, from fixed templates filled by the engine. A quote priced by the AI never leaves without a person's name. `AUTO_SEND=0` stops every automatic send and puts the messages back in the queues for validation.
 4. **What if a customer says "I paid" or "I dispute this invoice"?** The agent pauses or freezes the reminder at once and the invoice leaves the collection queue; a dispute opens a ticket for accounting and never promises a credit note.
 5. **What if the LLM providers are down?** The chain moves to the next provider on a quota or server error (Gemini, NVIDIA NIM, Groq); when all are out, the agent says so and opens a ticket for a human.
 6. **Why is everything in English?** The jury is English-speaking. Brévane's own data (customer e-mails, technicians' reports) stays in French, and the engine reads it as is.
@@ -215,7 +215,7 @@ flowchart TD
     ENG -- "tool results" --> LLM
     ENG --> Q
     ENG --> FILE["Customer file · planning + parts · leak checks<br/>warranty claims · invoice pages · morning brief"]
-    LLM -- "creer_devis" --> AIQ
+    LLM -- "create_quote" --> AIQ
     LLM -. "payment announced · invoice disputed · quote prioritised" .-> Q
     GUARD --> CB["Call-back card: summary · transcript · prepared quote"]
     CB --> ADV["Advisor calls back"]
@@ -270,15 +270,15 @@ Deploy: `scripts/deploy_railway.sh` (Railway CLI, builds the `Dockerfile`).
 | `backend/llm.py`, `backend/llm_compat.py` | Claude client, and the free OpenAI-compatible provider chain |
 | `backend/outbox.py` | every outgoing message, always redirected to the demo recipient |
 | `backend/state.py` | saves and reloads the app's state on the Railway volume between deployments |
-| `frontend/src/` | office app: call-backs, inbox and phone (`bureau/`), morning queues (`cockpit/`), customer file (`clients/`), planning (`planning/`), checks and warranties (`compliance/`), morning brief (`brief/`) |
+| `frontend/src/` | office app: call-backs, inbox and phone (`office/`), morning queues (`cockpit/`), customer file (`clients/`), planning (`planning/`), checks and warranties (`compliance/`), morning brief (`brief/`) |
 | `research/` | knowledge base, audit script, product plan |
 | `docs/superpowers/` | the implementation plans and specs we executed |
 
 ### Known limits
 
 - Free LLM tiers have quotas; when every provider is out, the agent says so and hands over to a human with a ticket.
-- Call-back cards, sent messages, created quotes, tickets and queue states are saved on a Railway volume (`STATE_DIR`, written within 5 seconds of a change and on shutdown) and reloaded at startup, so a redeploy loses nothing. The demo date is fixed to December 1, 2026, so renewal offers and quote follow-ups dated after it stay « scheduled ».
-- Every automatic message goes to the demo inbox, and only while someone has the app open in a browser (robots, webhooks and the health check don't count). `EMAIL_MAX_JOUR` (50 by default) caps the e-mails sent per day, under Resend's free tier (100 a day). On the public deployment, `DEMO_EMAIL_AFFICHEE` replaces the demo address in the interface; run locally, the app shows your own `DEMO_EMAIL`.
+- Call-back cards, sent messages, created quotes, tickets and queue states are saved on a Railway volume (`STATE_DIR`, written within 5 seconds of a change and on shutdown) and reloaded at startup, so a redeploy loses nothing. The demo date is fixed to December 1, 2026, so renewal offers and quote follow-ups dated after it stay "scheduled".
+- Every automatic message goes to the demo inbox, and only while someone has the app open in a browser (robots, webhooks and the health check don't count). `EMAIL_DAILY_CAP` (50 by default) caps the e-mails sent per day, under Resend's free tier (100 a day). On the public deployment, `DEMO_EMAIL_DISPLAYED` replaces the demo address in the interface; run locally, the app shows your own `DEMO_EMAIL`.
 - The phone line needs a Vapi account (public key, assistant, number); without it the phone button stays hidden. A real switchboard would forward calls to it only when every advisor is busy.
 - The customer e-mails, company names and technicians' reports are Brévane's own data and stay in French; everything the app writes is in English.
 

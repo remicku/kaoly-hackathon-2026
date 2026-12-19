@@ -17,7 +17,7 @@ The office app for Brévane's Paris and Lyon staff, a company under court safegu
 ## 2. Read first
 
 1. `README.md`: the product, the 2-minute test path, the business value and the AI workflow chart.
-2. `research/KNOWLEDGE_BASE.md` (French): every verified figure, the business rules and the interviews against the data. `research/audit_brevane.py` recomputes the figures from the raw files.
+2. `research/KNOWLEDGE_BASE.md`: every verified figure, the business rules and the interviews against the data. `research/audit_brevane.py` recomputes the figures from the raw files.
 3. `data/SCHEMA.json` and `data/context-en/`: the 20 raw tables (French columns, Paris `,` / Lyon `;` + BOM) and the English memos and interviews.
 4. `docs/superpowers/plans/` and `docs/superpowers/specs/`: the plans we executed.
 5. `docs/01…06`: the hackathon brief, rules and judging grid.
@@ -28,12 +28,12 @@ The office app for Brévane's Paris and Lyon staff, a company under court safegu
 |---|---|
 | `backend/engine/` | deterministic rules engine, no AI: data loader (`data.py`), client identity, service facts, collections, renewals, billing, invoices, quotes, shared follow-ups, interview claims vs data (`reality.py`) |
 | `backend/agent/` | agent prompt (`prompt.md`), 15 tools (`tools.py`), agent loop and amount guard (`agent.py`), Vapi phone line, call-back queue, Twilio voice and WhatsApp |
-| `backend/api/` | HTTP routes: agent, morning queues (`cockpit.py`), automatic messages (`relances.py`), quote and invoice pages, customer file, planning, checks and warranties, morning brief |
+| `backend/api/` | HTTP routes: agent, morning queues (`cockpit.py`), automatic messages (`auto_send.py`), quote and invoice pages, customer file, planning, checks and warranties, morning brief |
 | `backend/llm.py`, `backend/llm_compat.py` | Claude client, and the free OpenAI-compatible provider chain (Gemini → NVIDIA NIM → Groq → OpenRouter) |
 | `backend/outbox.py` | every outgoing message, always redirected to the demo inbox |
 | `backend/state.py` | saves and reloads the app's state on the Railway volume (`STATE_DIR`) |
 | `backend/models.py` ↔ `frontend/src/types.ts` | shared data contract (pydantic ↔ TypeScript) |
-| `frontend/src/` | React app: `bureau/` (call-backs, inbox, phone), `cockpit/` (queues), `clients/`, `planning/`, `compliance/`, `brief/`; screen labels in `labels.ts` |
+| `frontend/src/` | React app: `office/` (call-backs, inbox, phone), `cockpit/` (queues), `clients/`, `planning/`, `compliance/`, `brief/`; screen labels in `labels.ts` |
 | `tests/` | pytest suite, no network |
 | `scripts/` | `deploy_railway.sh`, `check_submission.py` |
 
@@ -62,7 +62,7 @@ After a deploy, check the live API (`/api/health`, `/api/queues`) before saying 
 ## 5. Non-negotiable rules
 
 1. **The engine computes, the LLM writes.** Amounts, dates, slots and contract statuses come from `backend/engine/` through a tool. Never let a model compute or invent them. Any new LLM output that reaches a person goes through the amount guard `montants_non_sources` (`backend/agent/agent.py`): a euro amount that no tool returned is blocked and handed to a human.
-2. **Automatic messages use fixed templates** filled with the engine's figures, never free LLM text. A quote priced by the AI is never sent without a person's name. `RELANCE_AUTO=0` stops every automatic send.
+2. **Automatic messages use fixed templates** filled with the engine's figures, never free LLM text. A quote priced by the AI is never sent without a person's name. `AUTO_SEND=0` stops every automatic send.
 3. **Every outgoing message goes through `backend/outbox.py`**, which redirects it to `DEMO_EMAIL`. Never contact a person, company, phone number or address from `data/` (all synthetic, and the rules forbid it).
 4. **Paris and Lyon, always.** Lyon files use `;`, a UTF-8 BOM, French decimals (`1 140,00`), mixed dates and 3-letter technician initials. Never drop Lyon to make something work.
 5. **The demo date is fixed:** use `config.TODAY` (from `DEMO_TODAY`), never `date.today()`, in the engine and the API.
@@ -72,7 +72,7 @@ After a deploy, check the live API (`/api/health`, `/api/queues`) before saying 
 
 ## 6. Conventions
 
-- **Languages:** code identifiers and comments are in French (business words: `facture`, `relance`, `devis`, `rappel`); the UI, the README, the agent's answers and every generated message are in English (the jury is English-speaking); Brévane's own data (names, e-mails, technicians' reports) stays in French.
+- **Languages:** everything in the code is in English: identifiers, comments, API fields and routes, environment variables; so are the UI, the README, the agent's answers and every generated message. Brévane's own data stays in French: CSV column names and values (`r["statut"] == "terminee"`), names, e-mails, technicians' reports. Code reads them as data, never as names of its own.
 - **No technical identifier on screen:** statuses and enums go through `frontend/src/labels.ts`.
 - **Shared contract:** change `backend/models.py` and `frontend/src/types.ts` together.
 - **Commits:** Conventional Commits, one concern per commit, docs separate from code.
@@ -80,7 +80,7 @@ After a deploy, check the live API (`/api/health`, `/api/queues`) before saying 
 
 ## 7. Environment variables
 
-All documented in [`.env.example`](.env.example). The main ones: one LLM key (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, or `ANTHROPIC_API_KEY` for Claude), `DEMO_TODAY`, `DEMO_EMAIL` and `RESEND_API_KEY` (demo inbox; `DEMO_EMAIL_AFFICHEE` hides it on the public deployment), `VAPI_*` (phone line), `RELANCE_AUTO`, `RELANCE_AUTO_LOT`, `RELANCE_AUTO_INTERVALLE_MIN` (automatic messages, sent only while someone has the app open), `EMAIL_MAX_JOUR` (daily e-mail cap, 50), `STATE_DIR` (Railway volume; empty in dev and tests).
+All documented in [`.env.example`](.env.example). The main ones: one LLM key (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, or `ANTHROPIC_API_KEY` for Claude), `DEMO_TODAY`, `DEMO_EMAIL` and `RESEND_API_KEY` (demo inbox; `DEMO_EMAIL_DISPLAYED` hides it on the public deployment), `VAPI_*` (phone line), `AUTO_SEND`, `AUTO_SEND_BATCH`, `AUTO_SEND_INTERVAL_MIN` (automatic messages, sent only while someone has the app open), `EMAIL_DAILY_CAP` (daily e-mail cap, 50), `STATE_DIR` (Railway volume; empty in dev and tests).
 
 ## 8. Skills
 

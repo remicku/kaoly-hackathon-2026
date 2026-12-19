@@ -8,6 +8,6 @@ app_port: 7860
 pinned: false
 ---
 
-# Brévane 2.0 : service client et cockpit du bureau
+# Brévane 2.0: customer service and office cockpit
 
-Application de démonstration (hackathon Kaoly 2026). Code source et documentation : voir le dépôt GitHub du projet.
+Demo application (Kaoly hackathon 2026). Source code and documentation: see the project's GitHub repository.
