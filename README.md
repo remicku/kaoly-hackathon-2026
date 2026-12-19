@@ -10,7 +10,7 @@
 | **Demo link** | _to be added once recorded against the live URL_ |
 | **AI workflow chart** | [Section 5](#5-ai-workflow-how-we-built-it-and-how-ai-runs-in-the-product) (Mermaid, renders on GitHub) |
 
-> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, then the morning work: **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser, once the Vapi line is configured. Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
+> **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser, once the Vapi line is configured. Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
 
 ---
 
@@ -52,11 +52,11 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
    - **Invoices**: each card has a real invoice page (`/facture/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
    - **Prepare message** asks the LLM for a draft that may only use the card's figures; the same amount guard as the agent blocks anything else.
 5. **Shared state:** when a customer says "I paid" or "I dispute this invoice", the agent pauses or freezes the reminder, and the invoice leaves the collection queue at once. A dispute opens a ticket for accounting and never promises a credit note.
-6. **Morning brief for management** (`GET /api/brief`, `POST /api/brief/send`): what was handled in the last 24 hours, what waits for a human decision, today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit), and the queues. Deterministic text, sent to the demo inbox.
+6. **Morning brief for management** (sidebar **Morning brief**, or `GET /api/brief` and `POST /api/brief/send`): what was handled in the last 24 hours, what waits for a human decision, today's risks (largest overdue invoices, contracts expiring this week, invoices close to the 6-week limit), and the queues. Deterministic text, sent to the demo inbox.
 
 ---
 
-## 3. Test it in 60 seconds
+## 3. Test it in 2 minutes
 
 Open **[the live app](https://brevane-production.up.railway.app)**.
 
@@ -64,7 +64,8 @@ Open **[the live app](https://brevane-production.up.railway.app)**.
 2. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 3. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
 4. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
-5. **Phone** (green button, bottom left, when the line is configured) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
+5. **Morning brief** → what the AI handled, what waits for a human, today's risks → **Send to management** (to the demo inbox).
+6. **Phone** (green button, bottom left, when the line is configured) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
 
 Every number on screen can be traced to `data/` through the IDs shown on the cards.
 
