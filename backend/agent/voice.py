@@ -3,15 +3,19 @@ prend la demande, et laisse une carte « à rappeler » au conseiller (voir call
 import asyncio
 import logging
 import os
+import secrets
 from datetime import datetime
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
+from twilio.jwt.access_token import AccessToken
+from twilio.jwt.access_token.grants import VoiceGrant
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Gather, VoiceResponse
 
 from backend.agent import callbacks
 from backend.agent.agent import repondre
 from backend.agent.whatsapp import _signed_url
+from backend.api.agent import demo_clients
 from backend.engine.data import get_data
 from backend.engine.identity import get_client
 from backend.models import AgentReply, AgentRequest
@@ -193,3 +197,33 @@ async def status(request: Request) -> Response:
         _BACKGROUND.add(task)
         task.add_done_callback(_BACKGROUND.discard)
     return Response(status_code=200)
+
+
+_BROWSER_VARS = ("TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_TWIML_APP_SID")
+
+
+def _browser_ready() -> bool:
+    return all(os.environ.get(k) for k in _BROWSER_VARS)
+
+
+@router.get("/api/voice/config")
+async def voice_config() -> dict:
+    """Bandeau de démo : numéro de la ligne, appel navigateur possible, clients à incarner."""
+    return {
+        "numero": os.environ.get("TWILIO_VOICE_NUMBER") or None,
+        "navigateur": _browser_ready(),
+        "clients_exemples": [{"nom": c["nom"], "site": c["site"]} for c in demo_clients()[:3]],
+    }
+
+
+@router.get("/api/voice/token")
+async def voice_token() -> dict:
+    """Jeton d'une heure pour appeler la ligne depuis le navigateur (sortant seulement)."""
+    if not _browser_ready():
+        raise HTTPException(status_code=503, detail="appel navigateur non configuré")
+    env = {k: os.environ[k] for k in _BROWSER_VARS}
+    token = AccessToken(env["TWILIO_ACCOUNT_SID"], env["TWILIO_API_KEY_SID"], env["TWILIO_API_KEY_SECRET"],
+                        identity=f"demo-{secrets.token_hex(4)}", ttl=3600)
+    token.add_grant(VoiceGrant(outgoing_application_sid=env["TWILIO_TWIML_APP_SID"], incoming_allow=False))
+    jwt = token.to_jwt()
+    return {"token": jwt.decode() if isinstance(jwt, bytes) else jwt}

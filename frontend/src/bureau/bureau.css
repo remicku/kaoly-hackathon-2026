@@ -479,3 +479,32 @@ a.ag-btn {
   justify-content: center;
   text-decoration: none;
 }
+
+/* Bandeau de démo : la ligne de débordement et l'appel depuis le navigateur */
+.ag-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--ag-accent);
+  border-radius: 10px;
+  background: var(--ag-accent-soft);
+}
+.ag-demo p {
+  margin: 4px 0 0;
+}
+.ag-demo a {
+  color: var(--ag-accent);
+  font-weight: 600;
+}
+.ag-demo-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.ag-demo-erreur {
+  color: var(--ag-warn);
+}

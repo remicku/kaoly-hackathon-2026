@@ -142,3 +142,40 @@ def test_replayed_turn_runs_agent_once(tw):
     _post(client, "/api/voice/turn", params)
     _post(client, "/api/voice/turn", params)
     assert len(seen) == 1 and len(callbacks.RAPPELS[SID].transcription) == 1
+
+
+def _api_client():
+    app = FastAPI()
+    app.include_router(voice.router)
+    return TestClient(app)
+
+
+VOICE_ENV = {"TWILIO_ACCOUNT_SID": "AC" + "0" * 32, "TWILIO_API_KEY_SID": "SK" + "1" * 32,
+             "TWILIO_API_KEY_SECRET": "secret-de-test-" + "x" * 32, "TWILIO_TWIML_APP_SID": "AP" + "2" * 32}
+
+
+def test_token_needs_config(monkeypatch):
+    for k in VOICE_ENV:
+        monkeypatch.delenv(k, raising=False)
+    r = _api_client().get("/api/voice/token")
+    assert r.status_code == 503 and r.json()["detail"] == "appel navigateur non configuré"
+
+
+def test_token_is_a_jwt_for_the_twiml_app(monkeypatch):
+    import base64
+    import json
+    for k, v in VOICE_ENV.items():
+        monkeypatch.setenv(k, v)
+    token = _api_client().get("/api/voice/token").json()["token"]
+    payload = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    assert claims["grants"]["voice"]["outgoing"]["application_sid"] == VOICE_ENV["TWILIO_TWIML_APP_SID"]
+    assert claims["grants"]["identity"].startswith("demo-") and claims["exp"] - claims["nbf"] <= 3600 + 60
+
+
+def test_config_hides_browser_call_when_unconfigured(monkeypatch, data):
+    for k in [*VOICE_ENV, "TWILIO_VOICE_NUMBER"]:
+        monkeypatch.delenv(k, raising=False)
+    body = _api_client().get("/api/voice/config").json()
+    assert body["numero"] is None and body["navigateur"] is False
+    assert len(body["clients_exemples"]) == 3 and set(body["clients_exemples"][0]) == {"nom", "site"}

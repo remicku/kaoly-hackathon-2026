@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { get, post } from "../api";
 import CockpitPage from "../cockpit/CockpitPage";
 import type { Rappel } from "../types";
+import DemoBanner from "./DemoBanner";
 import Mails from "./Mails";
 import Rappels from "./Rappels";
 import "./bureau.css";
@@ -41,6 +42,7 @@ export default function BureauPage() {
 
   return (
     <div className="ag-page">
+      <DemoBanner />
       <header className="ag-entete">
         <h1>Bureau</h1>
         <p className="ag-muted">
