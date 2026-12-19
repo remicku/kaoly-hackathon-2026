@@ -11,11 +11,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
 from backend.agent.whatsapp import router as whatsapp_router
+from backend.api import cockpit
 from backend.api.agent import router as agent_router
 from backend.api.quotes import router as quotes_router
 from backend.engine.data import get_data
 from backend.models import OutboxMessage
-from backend.outbox import OUTBOX
+from backend import outbox as outbox_module
 
 DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
@@ -24,6 +25,7 @@ DIST = Path(__file__).parent.parent / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(get_data)  # load the CSVs once at startup, not on the first visitor's request
+    await asyncio.to_thread(cockpit.warm)  # morning queues (invoices, collection, renewals)
     yield
 
 
@@ -37,7 +39,7 @@ def health() -> dict:
 
 @app.get("/api/outbox", response_model=list[OutboxMessage])
 def outbox() -> list[OutboxMessage]:
-    return list(reversed(OUTBOX))
+    return list(reversed(outbox_module.OUTBOX))
 
 
 # Routers from backend/api/*.py: one line each, anywhere in this file (the front fallback below
@@ -45,6 +47,7 @@ def outbox() -> list[OutboxMessage]:
 app.include_router(agent_router)
 app.include_router(quotes_router)
 app.include_router(whatsapp_router)
+app.include_router(cockpit.router)
 
 
 # ------------------------------------------------------------------ front (React build)
