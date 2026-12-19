@@ -94,6 +94,34 @@ Open **[the live app](https://brevane-production.up.railway.app)**.
 
 Every number on screen can be traced to `data/` through the IDs shown on the cards.
 
+
+### Every figure is recomputed live
+
+Nothing on screen is written by hand: each figure comes from the engine on `data/` at request time. Open the endpoints yourself:
+
+| Figure | Recompute it |
+|---|---|
+| 305 invoices to issue (€64,230), 2,339 overdue invoices to chase, 75 renewals, 34 quotes, 78 quote follow-ups | [`/api/queues`](https://brevane-production.up.railway.app/api/queues) |
+| Automatic messages sent and waiting, next batch | [`/api/relances/auto`](https://brevane-production.up.railway.app/api/relances/auto) |
+| Interview claims against the raw data (DSO, quotes in 48 h, Monday calls…) | [`/api/brief/reality`](https://brevane-production.up.railway.app/api/brief/reality) |
+| Morning brief, as e-mailed to management | [`/api/brief`](https://brevane-production.up.railway.app/api/brief) |
+| 3,818 leak checks due, €507k billable outside contracts | [`/api/controles`](https://brevane-production.up.railway.app/api/controles) → `resume` |
+| 84 warranty claims, 22 pending | [`/api/garanties`](https://brevane-production.up.railway.app/api/garanties) → `resume` |
+| The week's visits and part status | [`/api/planning`](https://brevane-production.up.railway.app/api/planning) |
+| A customer across Paris and Lyon | [`/api/clients/search?q=Fratelli`](https://brevane-production.up.railway.app/api/clients/search?q=Fratelli) |
+
+### What is real, and what is not
+
+| What you see | What really happens |
+|---|---|
+| The green phone button | A real voice call through Vapi (speech recognition and voice); each turn goes to our API, where the LLM calls the engine's tools; the amount guard checks the answer before it is spoken |
+| A call-back card | Written at hang-up from the real transcript, saved on the Railway volume, so it survives a redeploy |
+| **Send**, and every automatic message | A real e-mail sent through Resend, always to the team's demo inbox (`backend/outbox.py` redirects every recipient), never to an address from the data |
+| The automatic panels | Real batches every 30 minutes; the counters move while you watch |
+| An invoice or quote page | Built from the engine's lines (contract scope, 2026 price grid, parts, VAT); the invoice total equals the engine's amount for all 305 invoices (tested) |
+
+What is not real, and we say so: the data are Kaoly's synthetic Brévane exports, the demo date is fixed to December 1, 2026, and no message ever reaches a customer from the data.
+
 ---
 
 ## 4. Business value: what it is worth, who pays, and why they would sign on Monday
@@ -111,11 +139,22 @@ Every number on screen can be traced to `data/` through the IDs shown on the car
 
 **Total:** ≈ **€0.5–0.7M a year** of recurring value plus **≈ €1.06M of cash once**, from features that run today on Brévane's data. Estimates come from [`research/KNOWLEDGE_BASE.md`](research/KNOWLEDGE_BASE.md) §6–7; the amounts do not add up with certainty and are stated as orders of magnitude.
 
-**Price and cost:** €790 a month (€9,480 a year), below the €10k threshold the court set, so the question of the administrator's approval does not even come up. Running cost: the voice line is the main one, ≈ 6,900 overflow calls a year × 3 minutes ≈ €150–230 a month at Vapi's per-minute rates; the LLMs run on free tiers today. **Payback on day one:** the 305 invoices in the first queue (€64k) pay for six years of the product.
+**Price and cost:** €790 a month (€9,480 a year), below the €10k threshold the court set, so the question of the administrator's approval does not even come up. That is about an eighth of the two hires the court refused: a customer-service advisor and a sales-admin assistant cost €32–36k and €38–42k a year loaded (`data/rh/salaries.csv`), ≈ €5.8–6.5k a month together. Running cost: the voice line is the main one, ≈ 6,900 overflow calls a year × 3 minutes ≈ €150–230 a month at Vapi's per-minute rates; the LLMs run on free tiers today. **Payback on day one:** the 305 invoices in the first queue (€64k) pay for six years of the product.
 
 **Beyond Brévane:** this is the third layer of Kaoly's loop. The audit ([`research/audit_brevane.py`](research/audit_brevane.py)) finds the leaks, the rules engine is the company's rules written as code, and the agents run the workflows: fixed templates filled by the engine go out on their own, and a person approves anything the AI priced. For another SMB, Kaoly's audit fills in new rules (contract scope, price grid, deadlines, reminder stages); the agent, the amount guard, the outbox and the screens stay the same.
 
 **What comes next:** the same engine can see what nobody sees today. In this week's data, the defrost heater that blocks La Table Sakura's visit on December 5 is out of stock in both warehouses, yet one sits in another technician's van: crossing every van with the planning turns a rescheduled visit into a hand-over. And the leak checks become a new recurring service line, sold from a list the app already builds (3,818 machines due).
+
+
+### Questions the jury will ask
+
+1. **Are the amounts real?** They come from the engine on `data/` at request time (links above). Tests pin the knowledge-base figures: 966 invoices / €800,434 never reminded, 305 invoices to issue, invoice page total = engine amount.
+2. **Can the model invent an amount?** It can write one, but it cannot send it: `montants_non_sources` (`backend/agent/agent.py`) blocks any euro amount that no tool returned and hands the case to a human with a ticket. The automatic messages use fixed templates with no LLM at all.
+3. **What does the app do on its own?** Payment reminders (formal notice included), renewal offers at D-60, quote follow-ups at D+7 and the quotes written by the sales team, from fixed templates filled by the engine. A quote priced by the AI never leaves without a person's name. `RELANCE_AUTO=0` stops every automatic send and puts the messages back in the queues for validation.
+4. **What if a customer says "I paid" or "I dispute this invoice"?** The agent pauses or freezes the reminder at once and the invoice leaves the collection queue; a dispute opens a ticket for accounting and never promises a credit note.
+5. **What if the LLM providers are down?** The chain moves to the next provider on a quota or server error (Gemini, NVIDIA NIM, Groq); when all are out, the agent says so and opens a ticket for a human.
+6. **Why is everything in English?** The jury is English-speaking. Brévane's own data (customer e-mails, technicians' reports) stays in French, and the engine reads it as is.
+7. **How would Kaoly reuse it?** The agent, the amount guard, the outbox, the automatic batches and the screens do not depend on Brévane; the rules (contract scope, price grid, deadlines, reminder stages) are what Kaoly's audit would write for the next SMB.
 
 ---
 
