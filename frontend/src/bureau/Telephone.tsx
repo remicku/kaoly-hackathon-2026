@@ -81,7 +81,10 @@ export default function Telephone() {
     setEtat("connexion");
     try {
       if (config.vapi) {
-        const { default: VapiClient } = await import("@vapi-ai/web");
+        // Le SDK est publié en CommonJS : une fois compilé, l'import renvoie { default: { default: Vapi } }.
+        const mod = await import("@vapi-ai/web");
+        const exp = mod.default as unknown as typeof Vapi | { default: typeof Vapi };
+        const VapiClient = "default" in exp ? exp.default : exp;
         const v = new VapiClient(config.vapi.public_key);
         vapi.current = v;
         v.on("call-start", () => {
@@ -90,6 +93,7 @@ export default function Telephone() {
         });
         v.on("call-end", fin);
         v.on("error", (e: unknown) => {
+          console.error("[telephone] Vapi error", e);
           setErreur(messageErreur(e));
           v.stop();
           fin();
@@ -118,6 +122,7 @@ export default function Telephone() {
       c.on("reject", fin);
       c.on("error", (e: unknown) => setErreur(messageErreur(e)));
     } catch (e) {
+      console.error("[telephone] call failed", e);
       setErreur(messageErreur(e));
       fin();
     }
