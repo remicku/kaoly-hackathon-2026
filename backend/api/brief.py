@@ -59,6 +59,11 @@ def _activite() -> list[str]:
             lines.append(f"Montant des factures relancées : {_eur(relance_eur)} TTC.")
     else:
         lines.append("Aucun message envoyé sur les dernières 24 heures.")
+    if cockpit.relance_auto_active():
+        auto = sum(1 for m in sent if getattr(m, "auto", False))
+        attente = sum(1 for a in cockpit._queue("recouvrement") if a.statut == "a_faire")
+        lines.append(f"Relances automatiques de paiement : {_n(auto)} parties, {_n(attente)} en attente des "
+                     "prochains lots.")
     echecs = sum(1 for m in outbox.OUTBOX if not m.livre and m.envoye_le.replace(tzinfo=None) >= since)
     if echecs:
         lines.append(f"Envois non partis à vérifier : {echecs}.")
@@ -66,12 +71,13 @@ def _activite() -> list[str]:
 
 
 def _a_decider() -> list[str]:
-    rec = [a for a in cockpit._queue("recouvrement") if a.statut == "a_faire"]
+    rec = [a for a in cockpit._queue("recouvrement") if a.statut == "a_faire" and not cockpit.part_seule(a)]
     med = [a for a in rec if cockpit._palier(a) == "mise_en_demeure"]
     dev = [a for a in cockpit._queue("devis") if a.statut == "a_faire" and cockpit.validation_requise(a)]
     a_rappeler = sum(1 for r in callbacks.RAPPELS.values() if r.statut == "a_rappeler")
-    lines = [f"Mises en demeure prêtes, à valider nominativement : {_n(len(med))} ({_eur(sum(a.montant_eur for a in med))} TTC).",
-             f"Devis de plus de {_eur(config.QUOTE_AUTO_SEND_MAX_HT)} HT à valider : {len(dev)} "
+    lines = [f"Mises en demeure prêtes, à valider nominativement : {_n(len(med))} ({_eur(sum(a.montant_eur for a in med))} TTC)."
+             ] if med else []
+    lines += [f"Devis de plus de {_eur(config.QUOTE_AUTO_SEND_MAX_HT)} HT à valider : {len(dev)} "
              f"({_eur(sum(a.montant_eur for a in dev))} HT)."]
     if a_rappeler:
         lines.append(f"Clients à rappeler : {a_rappeler}.")

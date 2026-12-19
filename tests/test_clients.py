@@ -28,7 +28,8 @@ def test_lyon_sheet_shows_planned_visit(client):
     assert any(x["planif_id"] == "PLAN-2026-0080" for x in s["interventions_a_venir"])
 
 
-def test_sheet_lists_pending_cockpit_actions(client):
+def test_sheet_lists_pending_cockpit_actions(client, monkeypatch):
+    monkeypatch.setenv("RELANCE_AUTO", "0")
     a = client.get("/api/actions?file=recouvrement&limit=1").json()[0]
     s = client.get(f"/api/clients/{a['client']['id']}").json()
     assert a["id"] in [x["id"] for x in s["actions_en_cours"]]

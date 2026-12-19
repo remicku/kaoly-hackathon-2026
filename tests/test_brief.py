@@ -9,6 +9,7 @@ from backend.api import brief, cockpit
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
+    monkeypatch.setenv("RELANCE_AUTO", "0")  # parcours manuel ; le mode automatique est testé à part
     monkeypatch.setattr(outbox, "OUTBOX", [])
     monkeypatch.setattr(cockpit, "_STATE", {})
     monkeypatch.setattr(brief, "_LAST_SEND", [0.0])
@@ -45,3 +46,10 @@ def test_send_goes_to_demo_and_is_rate_limited(client, monkeypatch):
     assert m["livre"] is True and sent[0][0] == "demo@example.org" and "Brief du matin" in sent[0][1]
     assert "Les risques du jour" in sent[0][2]
     assert client.post("/api/brief/send").status_code == 429
+
+
+def test_automatic_reminders_are_counted_not_listed_as_decisions(client, monkeypatch):
+    monkeypatch.setenv("RELANCE_AUTO", "1")
+    b = client.get("/api/brief").json()["sections"]
+    assert any("Relances automatiques" in x for x in b["Ce qui a été traité"])
+    assert not any("Mises en demeure" in x for x in b["À décider par un humain"])
