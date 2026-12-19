@@ -25,7 +25,7 @@
 | Flow | Verified in the raw files |
 |---|---|
 | Calls | 93,113 calls, 13,795 never picked up (14.8%); at least 25% are "when is the technician coming?"; 42.5% of callers are not identified |
-| Collection | 966 overdue invoices never reminded (€800,434); real payment delay 72 days, while the CFO believes 50 |
+| Collection | 966 overdue invoices never reminded (€800,434); real payment delay 72 days at the end of November (73 on the demo date, December 1), while the CFO believes 50 |
 | Quotes | sent in 5–7 days (median); accepted 42% of the time when sent within 2 days, 27% after 14 days |
 | Renewals | 84% of contracts renew when an offer is sent, 33% without; 65 contracts expire within 90 days (€85,220/year) |
 | Invoicing | about 305 visits still billable before the 6-week limit (≈ €64k); Lyon re-keys paper job sheets for 8 days |
@@ -48,9 +48,11 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
    | Queue | Actions | Amount | Who sends |
    |---|---:|---:|---|
    | Invoices to issue before the 6-week limit | 305 | €64,230 excl. VAT | employee, after reading the draft |
-   | Collections (overdue, never-reminded first) | 2,339 | €1.94M incl. VAT | **automatic**, by batches, every stage including formal notice |
+   | Collections (overdue, never-reminded first) | 2,339 at startup | €1.94M incl. VAT | **automatic**, by batches, every stage including formal notice |
    | Contract renewals within 90 days | 75 | €98,810/year | employee |
    | Quotes waiting to be sent | 34 | €527,645 excl. VAT | employee; a name is required above €1,500 excl. VAT |
+
+   The collections figures go down as the automatic batches go out: the morning brief shows the live count and amount.
 
    - **Automatic payment reminders**: fixed templates filled with the engine's figures (no free text, so nothing to reread and no invented amount), one tone per stage (courteous, reminder, phone call, formal notice), sent in batches of `RELANCE_AUTO_LOT` every `RELANCE_AUTO_INTERVALLE_MIN` minutes. Only the formal notice cites the €40 fixed recovery fee and article L441-10 of the French Commercial Code. `RELANCE_AUTO=0` puts reminders back in the queue, where a formal notice then needs the validator's name.
    - **Invoices**: each card has a real invoice page (`/facture/<ref>`) whose lines explain the amount (call-out, labour, each part, what the contract covers, VAT, 30-day due date). Its total equals the engine's expected amount for all 305 invoices (tested). The e-mail links to it.
@@ -64,7 +66,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 
 Open **[the live app](https://brevane-production.up.railway.app)**.
 
-1. **Inbox** → first e-mail (a Paris restaurant asking when the technician comes) → **Prepare reply** → the agent looks up the file and drafts a reply with the real slot (Friday, December 5, 1:30–3:30 p.m., part received). **Send**: it goes to the demo inbox, never to the restaurant.
+1. **Inbox** → first e-mail (a Paris restaurant asking when the technician comes) → **Prepare reply** → the agent looks up the file and drafts a reply with the real slot (Friday, December 5, 1:30–3:30 p.m.) and says the replacement part has not arrived yet, as the planning shows. **Send**: it goes to the demo inbox, never to the restaurant.
 2. **Planning** → Thu 3 → "Only visits that need attention" → a visit whose part is not in stock, with the warehouse and van counts.
 3. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 4. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
