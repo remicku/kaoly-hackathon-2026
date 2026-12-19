@@ -40,6 +40,7 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
 
   return (
     <div className="cl-page">
+      <h1 className="cl-h1">Fiche client</h1>
       <div className="cl-search">
         <label htmlFor="cl-q">Rechercher un client</label>
         <input
@@ -53,7 +54,7 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
         />
         {results && (
           <ul className="cl-results" aria-label="Résultats">
-            {results.length === 0 && <li className="muted cl-pad">Aucun client ne correspond.</li>}
+            {results.length === 0 && <li className="cl-muted cl-pad">Aucun client ne correspond.</li>}
             {results.map((c) => (
               <li key={c.id}>
                 <button
@@ -62,7 +63,7 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
                   onClick={() => setSelected(c.id)}
                 >
                   <strong>{c.nom}</strong>
-                  <span className="muted">
+                  <span className="cl-muted">
                     {[c.ville, c.site, c.telephone].filter(Boolean).join(' · ')}
                   </span>
                 </button>
@@ -73,11 +74,11 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
       </div>
 
       {erreur && (
-        <p className="co-erreur" role="alert">
+        <p className="cl-erreur" role="alert">
           {erreur}
         </p>
       )}
-      {selected && !sheet && !erreur && <p className="muted">Chargement de la fiche…</p>}
+      {selected && !sheet && !erreur && <p className="cl-muted">Chargement de la fiche…</p>}
       {sheet && <Fiche s={sheet} />}
     </div>
   )
@@ -90,7 +91,7 @@ function Fiche({ s }: { s: ClientSheet }) {
     <article className="cl-fiche" aria-labelledby="cl-nom">
       <header className="cl-tete">
         <h2 id="cl-nom">{c.nom}</h2>
-        <p className="muted">
+        <p className="cl-muted">
           {[c.enseigne && c.enseigne !== c.nom ? c.enseigne : null, c.ville, `site de ${c.site}`]
             .filter(Boolean)
             .join(' · ')}
@@ -98,7 +99,7 @@ function Fiche({ s }: { s: ClientSheet }) {
         <p className="cl-contact">
           {c.telephone && <a href={`tel:${c.telephone.replace(/\s/g, '')}`}>{c.telephone}</a>}
           {c.email && <span>{c.email}</span>}
-          {c.siret && <span className="data">SIRET {c.siret}</span>}
+          {c.siret && <span className="cl-data">SIRET {c.siret}</span>}
         </p>
         {c.autres_comptes.length > 0 && (
           <p className="cl-alerte">Même SIRET que : {c.autres_comptes.join(', ')} (doublon de compte).</p>
@@ -108,7 +109,7 @@ function Fiche({ s }: { s: ClientSheet }) {
       <div className="cl-grille">
         <Bloc titre="Prochaines interventions">
           {s.interventions_a_venir.length === 0 ? (
-            <p className="muted">Aucune intervention prévue.</p>
+            <p className="cl-muted">Aucune intervention prévue.</p>
           ) : (
             <ul className="cl-liste">
               {s.interventions_a_venir.map((x) => (
@@ -118,10 +119,10 @@ function Fiche({ s }: { s: ClientSheet }) {
                   </strong>{' '}
                   {label(x.type)}
                   {x.technicien_prenom && <> avec {x.technicien_prenom}</>}
-                  <span className={`tag ${x.statut === 'en_attente_piece' ? 'tag-attente' : ''}`}>
+                  <span className={`cl-tag${x.statut === 'en_attente_piece' ? ' cl-tag-attente' : ''}`}>
                     {label(x.statut)}
                   </span>
-                  {x.piece_libelle && <span className="muted"> · pièce : {x.piece_libelle}</span>}
+                  {x.piece_libelle && <span className="cl-muted"> · pièce : {x.piece_libelle}</span>}
                 </li>
               ))}
             </ul>
@@ -130,16 +131,16 @@ function Fiche({ s }: { s: ClientSheet }) {
 
         <Bloc titre="Compte">
           <p>
-            Reste dû : <strong className="data">{formatEur(s.compte.total_du)}</strong> TTC
+            Reste dû : <strong className="cl-data">{formatEur(s.compte.total_du)}</strong> TTC
           </p>
           {s.compte.factures_ouvertes.length > 0 && (
             <ul className="cl-liste">
               {s.compte.factures_ouvertes.map((f) => (
                 <li key={f.numero}>
-                  <span className="data">{f.numero}</span> · {formatEur(f.ttc)} TTC · échue le{' '}
+                  <span className="cl-data">{f.numero}</span> · {formatEur(f.ttc)} TTC · échue le{' '}
                   {formatDateCourte(f.echeance)}
                   {f.jours_retard > 0 && <span className="cl-retard"> · {f.jours_retard} j de retard</span>}
-                  <span className="muted"> · {f.relances} relance(s)</span>
+                  <span className="cl-muted"> · {f.relances} relance(s)</span>
                 </li>
               ))}
             </ul>
@@ -150,7 +151,7 @@ function Fiche({ s }: { s: ClientSheet }) {
               <ul className="cl-liste">
                 {s.compte.devis.map((d) => (
                   <li key={d.devis_id}>
-                    {d.objet} · {formatEur(d.montant_ht)} HT <span className="tag">{label(d.statut)}</span>
+                    {d.objet} · {formatEur(d.montant_ht)} HT <span className="cl-tag">{label(d.statut)}</span>
                   </li>
                 ))}
               </ul>
@@ -160,7 +161,7 @@ function Fiche({ s }: { s: ClientSheet }) {
 
         <Bloc titre={`Contrats${actifs.length ? ` (${actifs.length} actif${actifs.length > 1 ? 's' : ''})` : ''}`}>
           {s.contrats.length === 0 ? (
-            <p className="muted">Aucun contrat : interventions facturées au tarif hors contrat.</p>
+            <p className="cl-muted">Aucun contrat : interventions facturées au tarif hors contrat.</p>
           ) : (
             <ul className="cl-liste">
               {s.contrats.map((k) => (
@@ -168,7 +169,7 @@ function Fiche({ s }: { s: ClientSheet }) {
                   <strong>{k.formule}</strong> · {label(k.statut)}
                   {k.date_fin && <> · jusqu'au {formatDateCourte(k.date_fin)}</>}
                   {k.prix_annuel_ht !== null && <> · {formatEur(k.prix_annuel_ht)} HT/an</>}
-                  <span className="muted"> · {label(k.reconduction)}</span>
+                  <span className="cl-muted"> · {label(k.reconduction)}</span>
                 </li>
               ))}
             </ul>
@@ -180,7 +181,7 @@ function Fiche({ s }: { s: ClientSheet }) {
             {s.equipements.map((e) => (
               <li key={e.equipement_id}>
                 {e.type} {e.marque} {e.modele}
-                <span className="muted">
+                <span className="cl-muted">
                   {' '}
                   · {e.contrat_id ? 'sous contrat' : 'hors contrat'}
                   {e.localisation ? ` · ${e.localisation}` : ''}
@@ -202,7 +203,7 @@ function Fiche({ s }: { s: ClientSheet }) {
             <ul className="cl-liste">
               {s.actions_en_cours.map((a) => (
                 <li key={a.id}>
-                  <span className="tag">{FILE_LABELS[a.file]}</span> {a.titre} · {formatEur(a.montant_eur)}
+                  <span className="cl-tag">{FILE_LABELS[a.file]}</span> {a.titre} · {formatEur(a.montant_eur)}
                 </li>
               ))}
             </ul>
@@ -211,13 +212,13 @@ function Fiche({ s }: { s: ClientSheet }) {
 
         <Bloc titre="Dernières interventions">
           {s.interventions_recentes.length === 0 ? (
-            <p className="muted">Aucune intervention réalisée.</p>
+            <p className="cl-muted">Aucune intervention réalisée.</p>
           ) : (
             <ul className="cl-liste">
               {s.interventions_recentes.map((x) => (
                 <li key={x.reference}>
                   <strong>{formatDateCourte(x.date)}</strong> · {label(x.type)} · {label(x.statut)}
-                  {x.compte_rendu && <span className="muted"> · {x.compte_rendu}</span>}
+                  {x.compte_rendu && <span className="cl-muted"> · {x.compte_rendu}</span>}
                 </li>
               ))}
             </ul>

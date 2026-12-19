@@ -1,48 +1,78 @@
-/* Fiche client. Jetons partagés dans index.css ; préfixe cl-. */
+/* Fiche client. Jetons de index.css (refonte) ; préfixe cl-. */
 
 .cl-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s4);
+  gap: 16px;
+  max-width: 1040px;
+  padding: 16px 24px 32px;
+}
+
+.cl-h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.cl-muted {
+  color: var(--encre-2);
+}
+
+.cl-data {
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-erreur {
+  padding: 10px 14px;
+  border-radius: var(--r);
+  background: #fdecea;
+  color: #b42318;
+  font-weight: 600;
 }
 
 .cl-search {
   display: grid;
-  gap: var(--s2);
+  gap: 8px;
   max-width: 40rem;
 }
 
 .cl-search label {
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .cl-input {
   width: 100%;
-  min-height: 48px;
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--givre);
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--trait);
   border-radius: var(--r);
   background: var(--surface);
-  color: var(--acier);
-  font: 1.05rem var(--f-body);
+  color: var(--encre);
+  font: inherit;
+}
+
+.cl-input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-doux);
 }
 
 .cl-results {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--givre);
+  border: 1px solid var(--trait);
   border-radius: var(--r);
   background: var(--surface);
+  box-shadow: var(--ombre);
   list-style: none;
 }
 
 .cl-results li + li {
-  border-top: 1px solid var(--givre);
+  border-top: 1px solid var(--trait-doux);
 }
 
 .cl-pad {
-  padding: var(--s3) var(--s4);
+  padding: 10px 14px;
 }
 
 .cl-result {
@@ -50,97 +80,127 @@
   gap: 2px;
   width: 100%;
   min-height: 44px;
-  padding: var(--s2) var(--s4);
+  padding: 8px 14px;
   border: 0;
   border-left: 3px solid transparent;
   background: transparent;
-  color: var(--acier);
+  color: var(--encre);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .cl-result:hover {
-  background: var(--glace);
+  background: var(--survol);
 }
 
 .cl-result-active {
-  border-left-color: var(--froid);
-  background: #e3eef3;
+  border-left-color: var(--accent);
+  background: var(--selection);
 }
 
 .cl-fiche {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s4);
-  padding: var(--s5);
-  border: 1px solid var(--givre);
-  border-radius: var(--r-lg);
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--trait);
+  border-radius: var(--r);
   background: var(--surface);
   box-shadow: var(--ombre);
 }
 
 .cl-tete {
   display: grid;
-  gap: var(--s1);
+  gap: 4px;
   overflow-wrap: anywhere;
+}
+
+.cl-tete h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.cl-tete p {
+  margin: 0;
 }
 
 .cl-contact {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2) var(--s4);
-  margin-top: var(--s1);
+  gap: 6px 16px;
+  margin-top: 4px;
+}
+
+.cl-contact a {
+  color: var(--accent);
 }
 
 .cl-grille {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s4);
+  gap: 12px;
 }
 
 .cl-bloc {
   display: grid;
   align-content: start;
-  gap: var(--s2);
-  padding: var(--s4);
-  border: 1px solid var(--givre);
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--trait-doux);
   border-radius: var(--r);
-  background: #fbfcfd;
+  background: var(--fond);
 }
 
 .cl-bloc h3 {
-  font-size: 1.05rem;
+  margin: 0;
+  font-size: 0.95rem;
 }
 
 .cl-bloc h4 {
-  margin: var(--s2) 0 0;
-  font-size: 0.95rem;
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+}
+
+.cl-bloc p {
+  margin: 0;
 }
 
 .cl-liste {
   display: grid;
-  gap: var(--s2);
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
 }
 
-.cl-liste .tag {
-  margin-left: var(--s2);
+.cl-tag {
+  display: inline-block;
+  margin: 0 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--trait-doux);
+  color: var(--encre-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cl-tag-attente {
+  background: #fdf3d7;
+  color: #7a5a00;
 }
 
 .cl-retard {
-  color: var(--alerte);
+  color: #b42318;
   font-weight: 600;
 }
 
 .cl-alerte {
-  padding: var(--s2) var(--s3);
-  border-left: 4px solid var(--etiquette);
+  padding: 8px 12px;
+  border-left: 4px solid #e9b308;
   border-radius: var(--r);
-  background: var(--attente-fond);
+  background: #fdf3d7;
   font-size: 0.9rem;
 }
 
@@ -152,6 +212,6 @@
 
 @media (max-width: 480px) {
   .cl-fiche {
-    padding: var(--s4);
+    padding: 14px;
   }
 }

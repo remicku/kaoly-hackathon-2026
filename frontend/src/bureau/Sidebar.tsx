@@ -24,6 +24,12 @@ const ICONES: Record<string, ReactNode> = {
       <path {...trait} d="M5 5h12l2 7v4a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3 16v-4z" />
     </>
   ),
+  clients: (
+    <>
+      <circle {...trait} cx="9.5" cy="9.5" r="5.5" />
+      <path {...trait} d="m14 14 5 5" />
+    </>
+  ),
   envoyes: (
     <>
       <path {...trait} d="M19 3 9.5 12.5" />
@@ -70,6 +76,7 @@ export default function Sidebar({ path, aRappeler, nbMails, queues, nbEnvoyes, s
         <p className="side-titre">Clients</p>
         <Entree to="/rappels" icone="rappels" libelle="Rappels" n={aRappeler} actif={path === '/rappels'} />
         <Entree to="/mails" icone="mails" libelle="Mails" n={nbMails} actif={path === '/mails'} />
+        <Entree to="/clients" icone="clients" libelle="Fiche client" actif={path.startsWith('/clients')} />
       </div>
 
       <div className="side-groupe">
