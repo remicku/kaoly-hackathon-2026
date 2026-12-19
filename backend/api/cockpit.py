@@ -145,21 +145,34 @@ SYSTEME = (
     "UNIQUEMENT les montants, dates et références du contexte, écrits tels quels avec le signe € ; n'invente "
     "aucun montant, aucun taux, aucune remise, aucun délai de paiement. Ne mentionne jamais d'identifiant "
     "technique ni de champ du contexte. Format exact : une première ligne « Objet : … », une ligne vide, puis "
-    "le corps, signé « Le service administration des ventes, Brévane »."
+    "le corps, signé « Le service administration des ventes, Brévane ». Le champ « explication_interne » sert à "
+    "comprendre la situation : ne le recopie pas et ne cite jamais de statistique interne (taux d'acceptation, "
+    "nombre de dépannages, jours d'attente)."
 )
 
 
+def _eur(x: float) -> str:
+    """1176.38 -> '1 176,38 €' (format français, recopié tel quel par le modèle)."""
+    return f"{x:,.2f}".replace(",", " ").replace(".", ",") + " €"
+
+
+def _date(d) -> str | None:
+    return d.strftime("%d/%m/%Y") if d else None
+
+
 def _contexte(a: Action) -> dict:
-    ctx = {"date_du_jour": config.TODAY.isoformat(),
+    ctx = {"date_du_jour": _date(config.TODAY),
            "client": {"nom": a.client.nom, "enseigne": a.client.enseigne, "site": a.client.site},
-           "objet_action": a.titre, "montant_eur": a.montant_eur,
-           "echeance": a.echeance.isoformat() if a.echeance else None,
-           "references": a.sources, "motif": a.raison}
+           "objet_action": a.titre,
+           "montant": _eur(a.montant_eur) + (" TTC" if a.file == "recouvrement" else " HT"),
+           "echeance": _date(a.echeance),
+           "references": {k: v for k, v in a.sources.items() if k != "fichier"},
+           "explication_interne": a.raison}
     palier = _palier(a)
     if palier:
         ctx.update(palier=receivables.STEP_LABELS.get(palier, palier), jours_de_retard=_jours_retard(a))
         if palier == "mise_en_demeure":
-            ctx["indemnite_forfaitaire_eur"] = INDEMNITE_FORFAITAIRE_EUR
+            ctx["indemnite_forfaitaire"] = _eur(INDEMNITE_FORFAITAIRE_EUR)
     return ctx
 
 

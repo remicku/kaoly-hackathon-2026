@@ -47,7 +47,7 @@ def test_unknown_file_is_400(client):
 
 def test_draft_keeps_only_sourced_amounts(client, monkeypatch):
     a = _first(client, "renouvellements")
-    montant = f"{a['montant_eur']:.2f}".replace(".", ",")
+    montant = f"{a['montant_eur']:,.2f}".replace(",", " ").replace(".", ",")
 
     async def fake(system, contexte, max_tokens=2000):
         return f"Objet : Renouvellement de votre contrat\n\nBonjour,\nLe prix annuel est de {montant} €.\nCordialement"
@@ -74,7 +74,7 @@ def test_formal_notice_draft_may_cite_the_40_eur_indemnity(client, monkeypatch):
     a = _first(client, "recouvrement", lambda x: "mise en demeure" in x["raison"])
 
     async def fake(system, contexte, max_tokens=2000):
-        assert "indemnite_forfaitaire_eur" in contexte and "L441-10" in system
+        assert "40,00 €" in contexte and "L441-10" in system
         return "Objet : Mise en demeure\n\nUne indemnité forfaitaire de 40 € s'ajoute."
 
     monkeypatch.setattr(llm, "rediger", fake)
