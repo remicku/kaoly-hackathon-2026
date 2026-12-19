@@ -2,7 +2,7 @@
 
 > Document d'équipe : tout ce qu'on sait sur le sujet, l'entreprise, les données, les problèmes chiffrés et les leviers.
 > **Chaque chiffre est reproductible** : `python3 research/audit_brevane.py [section]` (bibliothèque standard Python, ~4 s).
-> Sections du script : `validation facturation contrats service fluides garanties retours appels devis creances messageries organisation prospects`.
+> Sections du script : `validation facturation contrats service fluides garanties retours appels devis creances messageries organisation appli prospects`.
 > Données : export du 01/12/2026, historique 01/12/2024 → 30/11/2026 + semaine planifiée 01–05/12/2026. **100 % synthétiques** : ne jamais contacter une personne ou une entreprise du jeu de données.
 
 ---
@@ -12,6 +12,8 @@
 - **Le sujet** : construire « Brévane 2.0 », un logiciel **déployé en ligne** qui change la façon dont tourne une PME française de 150 personnes en procédure de sauvegarde. Pas de catégories imposées. L'idée qui guide tout : *le technicien français qui ne parle pas anglais et répare des frigos depuis sa camionnette*.
 - **L'entreprise** : Brévane Froid & Cuisine, deux sites qui ne se parlent pas. **Paris** (Sellsy, Sage, appli terrain depuis juin 2025) et **Lyon** (EBP, **bons papier** ressaisis). **14,5 M€ de chiffre d'affaires**, une perte de 660 k€ prévue en 2026, ni embauche ni licenciement autorisés. Le tribunal attend **≈ 1 M€/an de résultat en plus** et de la trésorerie dès le 1er semestre 2027.
 - **Le constat central** : l'entreprise **connaît toutes ses règles** (tarifs, périmètre des contrats, garanties, contrôles des fluides, renouvellements). Mais **personne ne les applique au moment de l'action**, et chaque fuite d'argent vient de là. Brévane 2.0, c'est appliquer la bonne règle au bon moment, pour la personne qui agit.
+- **Comment l'information circule aujourd'hui** : ce sont **des humains qui servent de câbles** entre 6 outils qui ne communiquent pas. Ils recopient, téléphonent, écrivent sur Teams, ressaisissent dans Excel (§2.6). Le seul lien numérique est l'appli terrain parisienne, qui a réglé la facturation et **rien d'autre** (§6.13).
+- **Notre décision** : un **système unique** pour Paris et Lyon. L'appli du marché sert partout pour le compte-rendu, les photos et la signature. **Notre produit, c'est le cerveau derrière**, qui relie tout et déclenche les actions (§8.4).
 - **Les 5 chiffres les plus forts**, tous vérifiés :
   1. **800 k€ de factures en retard jamais relancées**. Le délai de paiement réel est de **72 jours** (le directeur financier croit 50) ; revenir à 50 jours libérerait **≈ 1,06 M€** de trésorerie, une fois.
   2. **Renouvellement des contrats** : **84 % avec la proposition, 33 % sans**. 173 contrats ont été perdus **sans que la proposition soit envoyée**, soit 237 k€/an. 65 contrats arrivent à échéance dans les 90 jours (85 k€/an).
@@ -104,6 +106,72 @@ L'URL en ligne, le lien de démo et le schéma vont **en haut du README**. Le mo
 3. **L'IA peut-elle absorber la charge du service client et de l'administration des ventes ?** → §6.6, §6.7 et §8
 
 Ses mots : *« Je ne veux pas un énième outil que personne n'ouvre. Mes techniciens ont 45 ans de moyenne et un téléphone. »*
+
+### 2.6 Comment l'information circule aujourd'hui : des humains servent de câbles
+Les 6 outils ne communiquent pas entre eux : Sellsy, Sage, EBP, l'appli terrain, Aircall et le fichier du parc (réunion de direction du 19/11/2026). **Le seul lien numérique est l'appli parisienne**, qui envoie le compte-rendu au bureau en temps réel. Tout le reste passe par la recopie, le téléphone, Teams, les mails et Excel.
+
+**Le trajet d'une panne**
+1. **La demande arrive.**
+   - Le client appelle (Aircall), écrit à sav@ ou sav-lyon@, envoie un WhatsApp ou passe par le commercial.
+   - Le conseiller du service client **recrée la demande à la main** (dans l'appli à Paris, dans Excel à Lyon). 22,7 % des demandes arrivent par mail ou WhatsApp et sont recopiées.
+   - Il **cherche le client dans Sellsy**, avec ses doublons (1 minute par appel ; 42,5 % des appels ne sont rattachés à aucun client).
+   - Il **vérifie le contrat** dans le fichier du parc et dans Sellsy, ou en demandant au gestionnaire des contrats (1 à 2 minutes, 40 fois par jour). Le contrat est visiblement attribué au client, et non à la machine : c'est là que naissent les erreurs de périmètre.
+   - À Lyon, EBP ne dit pas toujours si le client est sous contrat, car les contrats sont gérés à Paris.
+2. **La planification.**
+   - Le planificateur choisit « à l'œil », sans règle écrite.
+   - Pour une panne urgente : message sur Teams #dispatch (« qui est dispo ? »), puis appel au technicien. À Lyon : Excel, un tableau blanc et WhatsApp.
+   - Personne ne sait quelles pièces sont dans quel camion.
+3. **L'intervention.**
+   - À Paris : compte-rendu, photos et signature dans l'appli. À Lyon : un bon papier en 3 exemplaires.
+   - S'il manque une pièce : message sur Teams #magasin (5 110 messages) ou appel au magasin.
+4. **La remontée au bureau.**
+   - À Paris : instantanée.
+   - À Lyon : **999 mails** de techniciens avec **3 498 photos de bons** envoyés à sav-lyon@, ou dépôt le vendredi. L'assistante **ressaisit** ensuite dans Excel (8 jours en médiane). Dans 248 mails, le technicien écrit « il en manque, je les ai laissés chez le client ».
+5. **La facture.**
+   - À Paris : l'assistante de facturation la crée dans Sage, 2 jours après.
+   - À Lyon : le comptable la crée dans EBP, 15 jours après, **sans voir les contrats**. Dans 1 721 factures, la référence du bon manque.
+   - La facture part en PDF depuis compta@.
+6. **Les suites, toutes faites à la main.**
+   - **Pièce à commander** : l'acheteuse commande, puis prévient le planificateur sur Teams à la réception (30 minutes par jour). Le planificateur replanifie le retour (1 heure par jour). Entre-temps, le client appelle.
+   - **Devis** : le technicien le signale dans son compte-rendu ou sur un bout de papier. L'administration des ventes le découvre plus tard, le rédige dans Sellsy à partir de catalogues PDF, et l'envoie depuis devis@, 8 jours après le passage.
+   - **Garantie** : la demande n'est faite que si le technicien a coché la case ou si l'acheteuse y pense ; ensuite, portail du fabricant ou formulaire PDF.
+   - **Contrôle des fluides** : la responsable qualité vérifie dans l'appli, recopie dans un registre Excel et reconstruit la liste des équipements concernés tous les trimestres.
+7. **L'encaissement.** Relances **une facture à la fois** par mail, à partir de Sage ; pour Lyon, il faut aller dans EBP.
+8. **Le pilotage.** Le directeur financier consolide Sage et EBP dans Excel (2 jours par mois) ; Lyon remonte ses chiffres à Paris (1 jour par mois) ; la PDG reçoit des fichiers Excel.
+
+**À quoi sert l'information d'un compte-rendu.** Un seul compte-rendu alimente 8 services, et aucun ne la reçoit automatiquement.
+
+| Qui en a besoin | Pour quoi | Comment il l'obtient | Résultat (données vérifiées) |
+|---|---|---|---|
+| Facturation | Facturer le bon montant | Lit l'appli, ou ressaisit le papier à Lyon | 1,8 % jamais facturé à Paris, 8,6 % à Lyon ; 605 factures fausses à Lyon |
+| Client | Avoir une preuve, savoir quand on revient | Double rose du bon ; sinon il appelle | Au moins 25 % des appels sont des demandes de suivi |
+| Planificateur | Programmer le retour | Message de l'acheteuse sur Teams, ou rien | 4 jours d'attente pour le client |
+| Acheteuse | Garantie, réapprovisionnement | « Quand j'y pense » | 70 % des garanties jamais réclamées |
+| Administration des ventes | Faire le devis | Note dans le compte-rendu, bout de papier | 8 jours d'attente |
+| Qualité | Tenir le registre des fluides | Vérifie dans l'appli, recopie dans Excel | 97 contrôles absents du parc ; 1 854 charges inconnues à Lyon |
+| Gestionnaire des contrats | Suivre préventives et renouvellements | Suivi manuel | 17,5 % de préventives manquées ; 173 propositions jamais envoyées |
+| Direction | Taux de réparation, rentabilité par site | Excel consolidé à la main | Aucune comptabilité par site ; des chiffres annoncés faux (80 % contre 69 % réels) |
+
+**Le temps passé à faire la liaison** (déclaré en entretien, par personne interrogée)
+
+| Qui | Tâche de liaison | Temps |
+|---|---|---|
+| Conseillère du service client | Vérifier le contrat | 40 fois par jour × 1 à 2 min |
+| Conseillère du service client | Rappeler le planificateur pour une heure d'arrivée | 20 fois par jour × 3 min |
+| Planificateur parisien | Répondre au service client sur les heures d'arrivée | 1 h 30 par jour |
+| Planificateur parisien | Replanifier les retours | 1 h par jour |
+| Planificatrice lyonnaise | Récupérer les bons papier | 3 h par semaine |
+| Planificatrice lyonnaise | Vérifier les contrats | 30 min par jour |
+| Acheteuse | Prévenir des arrivées de pièces | 30 min par jour |
+| Acheteuse | Repérer une garantie | 10 min par cas |
+| Administration des ventes | Répondre à « je n'ai toujours pas reçu le devis » | 1 h par jour |
+| Commercial | Relancer l'administration des ventes | 20 min par jour |
+| Chargée de recouvrement | Relancer une facture à la fois | 3 h par jour |
+| Responsable qualité | Reconstruire la liste des contrôles ; relancer les techniciens | 2 jours par trimestre ; 2 h par semaine |
+| Directeur financier | Consolider ; traiter les contestations lyonnaises | 2 jours par mois ; 2 h par semaine |
+| Directeur de Lyon | Remonter les chiffres ; traiter les contestations | 1 jour par mois ; 2 h par semaine |
+
+C'est aussi une réponse à la 3e question de la PDG : les postes qu'elle ne peut pas recruter (service client, administration des ventes) passent une bonne partie de leur temps à servir de câble.
 
 ---
 
@@ -243,6 +311,8 @@ Ses mots : *« Je ne veux pas un énième outil que personne n'ouvre. Mes techni
 | Directeur de Lyon | « Lyon est plus rentable que Paris à effectif égal » | Chiffre d'affaires par technicien de 150 k€ contre 239 k€ ; 1,6 intervention par jour travaillé contre 2,1 | ❌ |
 | Directeur de Lyon | « Deux fois moins de visites de retour qu'à Paris » | 34 % contre 33,5 % : identique | ❌ |
 | Directeur de Lyon | « Paris crée des doublons de nos clients » | 37 clients lyonnais recréés dans Sellsy | ✅ |
+| Directeur de Lyon | « Ce dont j'ai besoin, c'est l'appli » | À Paris, l'appli a fait passer la non-facturation de 9,3 % à 1,8 %, mais n'a rien changé aux garanties, aux appels clients, aux retours ni aux devis (§6.13) | 〜 nécessaire, pas suffisant |
+| Technicien senior | « La garantie ? Si je pense à cocher la case » | 29 % des garanties réclamées avec l'appli, contre 31 % sur papier | ✅ |
 
 ---
 
@@ -362,6 +432,43 @@ Ses mots : *« Je ne veux pas un énième outil que personne n'ouvre. Mes techni
 - **708 d'entre eux ont déjà payé plus que le prix d'un contrat Confort.**
 - Un contrat est **facturé d'avance**, donc il fait rentrer de la trésorerie, et il inclut des visites préventives qui réduisent les pannes.
 
+### 6.13 L'appli terrain parisienne : utile pour facturer, et rien d'autre (`appli`)
+**Ce que c'est.** Un **logiciel du marché**, pas une appli maison : il se paie en licences, 39 € par technicien et par mois, et la note de déploiement ne donne pas son nom. Il fait le compte-rendu, les photos, la signature du client et l'envoi au bureau en temps réel. Les planificateurs s'en servent aussi pour organiser les tournées (20 h par semaine). Selon la note de déploiement, il **ne gère pas le stock des camions**. Il est utilisé par tous les techniciens parisiens depuis le 02/06/2025.
+
+**Pourquoi il n'est pas à Lyon.** Les licences n'ont pas été budgétées (18 × 39 €/mois, soit **8 424 €/an**) et il **n'est pas relié à EBP**. Le déploiement a été repoussé de septembre 2025 au 1er trimestre 2026, puis encore. Sur Teams #lyon, « toujours pas l'app sur nos tel ? » revient 62 fois.
+
+**Méthode.** On compare les comptes-rendus papier (avant juin 2025) à ceux saisis sur l'appli (après), à Paris. Lyon, resté au papier, sert de **groupe témoin** : il neutralise l'effet des saisons, la période « appli » contenant deux étés.
+
+**Ce qu'il a amélioré**
+- Facture envoyée **2 jours** après l'intervention, contre 16 sur papier.
+- Interventions jamais facturées : **1,8 %**, contre 9,3 %.
+- Les pièces changées citées dans les comptes-rendus sont bien saisies : pas de fuite de ce côté.
+
+**Ce qu'il n'a pas changé**
+
+| Point | Papier | Appli |
+|---|---|---|
+| Code panne vide ou « AUTRE » | 27,9 % | **26,2 %** |
+| Visite de retour non reliée à la panne d'origine | 36,2 % | **34,3 %** |
+| Identifiant d'équipement manquant | 6,5 % | 5,9 % |
+| Durée sur site négative (fin avant début) | 1,0 % | 1,1 % |
+| Intervention commencée avant la création de la demande | 4,9 % | 3,8 % |
+| Contrat saisi sur une machine non couverte | 1,1 % | 1,0 % |
+| Machine couverte sans contrat saisi | 2,0 % | 2,2 % |
+| Pièces sous garantie réclamées | 31,4 % | **28,8 %** |
+| Réparé dès la 1re visite | 70,0 % | 68,6 % |
+| Dépannage terminé en « pièce à commander » | 23,8 % | 24,6 % |
+| Devis envoyé après le passage (médiane) | 8 j | 8 j |
+
+**Effet sur les clients : aucun.**
+- Appels de suivi par intervention : à Paris, de 0,317 à 0,371 ; à Lyon sans appli, de 0,324 à 0,362. Même évolution.
+- Part de mails de relance : sav@ de 39 % à 45 %, sav-lyon@ de 39 % à 44 %.
+- L'appli ne donne ni heure d'arrivée ni notification au client.
+
+**Registre des fluides non alimenté.** Pour 97 équipements, le dernier contrôle d'étanchéité fait dans l'appli n'apparaît pas dans le parc (en retard de 227 jours en médiane). 130 contrôles ont été faits sans identifiant d'équipement.
+
+**Conclusion.** Paris a **numérisé le formulaire papier** : ça a réglé la facturation. Il **manque l'intelligence derrière**, celle qui vérifie le contrat dans le parc, repère la garantie, déduit le code panne, relie le retour à son origine, alimente le registre, lance le devis et informe le client.
+
 ---
 
 ## 7. Les leviers (sans embaucher, sans investir plus de 10 k€)
@@ -379,7 +486,7 @@ Ses mots : *« Je ne veux pas un énième outil que personne n'ouvre. Mes techni
 | 9 | Détecter automatiquement les garanties et pré-remplir la demande avant J+60 | ≥ 18 k€/an (borne basse) et 22 demandes en attente à relancer | Pure marge | Acheteuse |
 | 10 | Informer le client de l'heure d'arrivée par SMS ou WhatsApp | Absorbe au moins 25 % des appels et 44 % des mails de relance, soit les 2 postes refusés | Capacité | Service client, planificateurs |
 | 11 | Faire tenir le délai promis au planning (Premium 4 h, Confort 24 h) | Protège les contrats (129 résiliations, 171 k€/an) | Fidélité | Planificateurs |
-| 12 | Équiper Lyon de l'appli ou d'une saisie vocale | Facturation à J+2 au lieu de J+15 ; perte de 8,6 % → ≈ 1,8 % | Trésorerie + récurrent | Techniciens lyonnais |
+| 12 | Déployer l'appli à Lyon (8,4 k€/an), avec notre système comme pont vers EBP | Facture à J+2 au lieu de J+15, soit ≈ 130 k€ de trésorerie récupérée une fois ; perte de 8,6 % → ≈ 1,8 %, soit ≈ 65 k€/an. **Ne règle ni la surfacturation, ni les garanties, ni les appels** (§6.13) | Trésorerie + récurrent | Techniciens lyonnais, comptable de Lyon |
 
 **Lecture « objectif 1 M€ »** (ordres de grandeur, avec des hypothèses prudentes)
 
@@ -407,7 +514,7 @@ S'y ajoutent les nouveaux contrats, et **≈ 1 M€ de trésorerie unique** grâ
 1. **Un cerveau unique.** Il réconcilie Paris et Lyon : clients en doublon, initiales ambiguës, matériel décrit en texte libre rattaché au bon équipement, contrat et périmètre réels. Il connaît les règles et répond à chaque instant : « Ce client est-il sous contrat pour **cette** machine ? Que doit-on facturer ? Est-ce sous garantie ? Ce contrôle de fluide est-il dû ? »
 2. **Des agents qui agissent, pas des tableaux de bord.** Chaque matin, une file d'actions prêtes est validée en un clic par un humain : « 196 bons à facturer avant J+42 », « 14 relances prêtes », « 10 renouvellements à envoyer », « 6 demandes de garantie à déposer avant J+60 », « 40 contrôles de fluides à proposer ».
 3. **Des interfaces humaines, en français, là où les gens sont déjà.**
-   - Le **technicien** : une **note vocale WhatsApp** ou un bouton sur une page mobile, sans formulaire.
+   - Le **technicien** : rien de nouveau à remplir. Il garde l'appli pour son compte-rendu. En option, un **assistant vocal** répond à ses questions sur place : « sous contrat pour cette machine ? », « quelle pièce probable ? ».
    - Le **client** : un SMS « votre technicien arrive à 14h20 » et une attestation de contrôle des fluides sans avoir à appeler.
    - La **PDG** : « où on perd de l'argent, avec un chiffre, et quoi faire lundi ».
 
@@ -415,7 +522,7 @@ S'y ajoutent les nouveaux contrats, et **≈ 1 M€ de trésorerie unique** grâ
 
 | Piste | Pour qui | Données qui la justifient | Effet de démo |
 |---|---|---|---|
-| **Note vocale du technicien → bon + facture juste + garantie + devis** | Technicien lyonnais | 8,6 % de bons perdus ; 605 factures fausses ; 70 % de garanties ratées ; devis 8 j après le passage | Il dicte, et apparaissent : « client Confort → pièces seules », « Glacéo de 14 mois → garantie pré-remplie », « devis de remplacement prêt » |
+| **Copilote après intervention : compte-rendu → facture juste + garantie + devis + registre + information du client** | Bureau, clients, techniciens (Paris et Lyon) | 8,6 % de bons perdus à Lyon ; 605 factures fausses ; 70 % de garanties ratées ; devis 8 j après le passage ; l'appli n'a rien changé hors facturation (§6.13) | Un compte-rendu arrive, et apparaissent : « client Confort → pièces seules », « Polarys de 20 mois → garantie pré-remplie », « devis de remplacement prêt », SMS au client |
 | **File « argent à récupérer » chaque matin** | Comptabilité, PDG | 64 k€ facturables, 800 k€ jamais relancés, 85 k€ de renouvellements | Un clic : la relance ou la proposition part, avec le vrai montant et le vrai client |
 | **Agent « où en est mon intervention ? »** (SMS, WhatsApp, téléphone) | Client, service client | ≥ 25 % des appels, 44 % des mails de relance, 32 % d'appels perdus le lundi | Un client écrit : réponse immédiate tirée du planning du 1er au 5 décembre |
 | **Kit camion intelligent** | Directeur des opérations, magasin | 95 % des pièces manquantes hors kit ; 50 références = 70 % ; 43 interventions en attente de pièce cette semaine | « Demain, Pierre a 3 interventions sur du Inoxa : charge la carte REGUL-INO-100 » |
@@ -424,21 +531,24 @@ S'y ajoutent les nouveaux contrats, et **≈ 1 M€ de trésorerie unique** grâ
 | **Base de pannes construite sur 54 000 comptes-rendus** | Techniciens juniors | 64 % de réparation à la 1re visite contre 72 % pour les seniors ; « tout est dans la tête des anciens » | « Sur ce modèle, la cause la plus probable est la pompe ; voici la référence » |
 
 ### 8.3 Notre recommandation
-Construire **le cerveau des règles** et **une seule boucle de bout en bout, très frappante**. La meilleure candidate : **le technicien lyonnais dicte sa note vocale en français**. En sortie :
-- un bon structuré, rattaché au bon client et au bon équipement ;
+Construire **le cerveau des règles** et **une seule boucle de bout en bout, très frappante** : le **copilote après intervention**, pour Paris et Lyon. Un compte-rendu arrive (au format de l'appli) et le cerveau déclenche tout ce que des humains font aujourd'hui à la main (§2.6) :
+- le bon rattaché au bon client et au bon équipement, avec les doublons Sellsy/EBP fusionnés et les initiales lyonnaises résolues ;
 - **le statut contrat vérifié dans le parc**, donc une facture juste qui évite la contestation ;
-- la **garantie détectée** et la demande pré-remplie ;
-- la **pièce manquante** ajoutée au réapprovisionnement ;
+- la facture préparée pour Sage, ou **pour EBP à Lyon** : c'est le pont qui manque pour déployer l'appli là-bas ;
+- la **garantie détectée** et la demande pré-remplie avant J+60 ;
+- le **code panne** déduit du texte, et la visite de retour **reliée à la panne d'origine** ;
+- la **pièce manquante** ajoutée au réapprovisionnement, et la date de retour envoyée au client ;
+- le **registre des fluides** mis à jour ;
 - un **devis** pré-rempli si besoin ;
-- et la facture qui part à J+0 au lieu de J+15.
+- un SMS au client avec le **récapitulatif de ce qu'il paiera**, contrat expliqué, pour désamorcer les contestations.
 
-Ensuite, si on a le temps, ajouter la **file d'actions du matin** (créances, renouvellements, fluides) sur le même cerveau.
+Ensuite, si on a le temps, ajouter la **file d'actions du matin** (créances, renouvellements, fluides) sur le même cerveau, puis l'**assistant vocal** de questions pour le technicien.
 
 **Pourquoi** :
-- elle touche 5 leviers vérifiés d'un coup (facturation, surfacturation, garanties, devis, kit) ;
-- elle colle exactement à l'idée qui guide le hackathon et à la phrase de la PDG (« un téléphone, pas un outil de plus ») ;
-- elle respecte les contraintes (environ 8 k€/an, pas d'embauche) ;
-- et elle se démontre en 60 secondes sur de **vraies** données.
+- elle touche 6 leviers vérifiés d'un coup (facturation, surfacturation, garanties, devis, kit, appels clients) ;
+- elle répond à ce que l'appli n'a pas réglé (§6.13) sans changer d'outil pour les techniciens : la PDG veut « un téléphone, pas un outil de plus » ;
+- elle respecte les contraintes : pas d'embauche, et seulement 8,4 k€/an de licences pour Lyon ;
+- elle se démontre en 60 secondes sur de **vraies** données.
 
 **Un vrai cas pour la démo : le bon `LY25-0194`**, qui concentre 4 problèmes en une seule intervention.
 - **Le contexte** : visite de retour du 27/01/2025 chez le client `411LY0482`, à Lyon 1er. Le **nom du client** et le **canal** manquent sur le bon. L'équipement est une chambre froide positive **Polarys** `EQ-250278`, mise en service le 20/05/2023, sous contrat **Essentiel** `CT-LY-1192`. Le technicien SBL note : « ventilateur condenseur HS. Changé (VCOND-POL-100) ».
@@ -447,7 +557,26 @@ Ensuite, si on a le temps, ajouter la **file d'actions du matin** (créances, re
 - **Problème 3, fluides** : la charge de R449A est vide dans le parc. On ne sait donc pas si l'équipement est soumis au contrôle d'étanchéité.
 - **Problème 4, délais** : bon ressaisi 4 jours après l'intervention, facturé 12 jours après.
 
-**Démo en 60 secondes** : on rejoue ce bon en note vocale. Brévane 2.0 rattache le bon client et le bon équipement, applique le contrat (« retour, Essentiel → pièce seule »), pré-remplit la garantie Polarys, signale la charge de fluide manquante et facture le jour même. Puis le chiffre total : « × 605 factures fausses, × 161 garanties ratées, × 733 bons perdus ». Retrouver d'autres cas avec `research/audit_brevane.py` (même logique).
+**Démo en 60 secondes** :
+1. On soumet ce bon comme un nouveau compte-rendu, au format de l'appli.
+2. Brévane 2.0 rattache le bon client et le bon équipement, applique le contrat (« retour, Essentiel → pièce seule »), pré-remplit la garantie Polarys, signale la charge de fluide manquante, prépare la facture pour EBP le jour même et envoie le récapitulatif au client.
+3. On fait pareil avec un vrai compte-rendu parisien saisi dans l'appli, pour montrer ce que l'appli a laissé passer.
+4. On termine par le chiffre total : « × 605 factures fausses, × 161 garanties ratées, × 733 bons perdus ».
+
+Retrouver d'autres cas avec `research/audit_brevane.py` (même logique).
+
+**La phrase du pitch** : *« Paris a numérisé le formulaire papier : ça a réglé la facturation, rien d'autre. Brévane 2.0 ne remplace pas l'appli : elle la rend intelligente, pour Paris et pour Lyon. Brévane 2.0, c'est enfin une seule entreprise. »*
+
+### 8.4 Décisions prises en équipe (et pourquoi)
+
+| # | Décision | Pourquoi |
+|---|---|---|
+| D1 | **Un système unique pour Paris et Lyon**, et non un outil par site | Deux outils reproduiraient le problème de fond : deux mondes jamais fusionnés. La surfacturation lyonnaise vient justement de contrats gérés à Paris et invisibles à Lyon. Un seul système donne aussi enfin des chiffres comparables entre les sites. |
+| D2 | **L'appli du marché sert partout pour la saisie** (compte-rendu, photos, signature), Lyon compris | Elle fonctionne : facture à J+2, 1,8 % de pertes. Elle n'est pas à Lyon pour des raisons de budget (8,4 k€/an) et de lien avec EBP, pas pour un défaut. Refaire la saisie (par la voix, par exemple) serait refaire en moins bien ce qu'elle fait déjà. |
+| D3 | **Notre produit = le cerveau derrière l'appli** : il relie les outils, applique les règles et déclenche les actions | Tout ce qui ne marche pas se passe après la saisie (§6.13) et repose aujourd'hui sur des humains qui servent de câbles (§2.6). |
+| D4 | **Pour la démo, l'entrée est un nouveau compte-rendu au format de l'appli** | On n'a pas la vraie appli, seulement ses exports. Le jury veut voir le système traiter une donnée nouvelle, pas des résultats précalculés. |
+| D5 | **La signature reste dans l'appli.** Si on montre une page de saisie, on y ajoute une zone de signature, et le client reçoit par SMS le récapitulatif de ce qu'il paiera | Une signature électronique simple vaut preuve, c'est ce que fait déjà l'appli à Paris (à faire valider par l'avocat de Brévane). Le récapitulatif signé désamorce les 421 contestations. Il remplace aussi les bons papier perdus : 248 mails « laissés chez le client ». |
+| D6 | **L'assistant vocal devient une option** : répondre aux questions du technicien sur place, pas remplir le compte-rendu | Ce n'est pas la saisie qui coûte (5 min par compte-rendu), c'est l'absence d'information au bon moment (contrat, garantie, pièce probable). C'est aussi ce qui garde le technicien au centre, comme le veut le hackathon. |
 
 ---
 
@@ -469,6 +598,10 @@ Ensuite, si on a le temps, ajouter la **file d'actions du matin** (créances, re
 - Le **délai de paiement** est approximé par les créances non réglées divisées par le chiffre d'affaires TTC sur 12 mois, multiplié par 365.
 - Les **délais promis** sont calculés en heures ouvrées, du lundi au vendredi de 8h à 18h.
 - L'« **absence de réponse écrite** » dans les mails peut cacher une réponse par téléphone.
+- **Effet de l'appli** : comparaison avant/après le 02/06/2025 à Paris, avec Lyon (resté au papier) comme groupe témoin pour neutraliser les saisons. Le « temps passé à faire la liaison » (§2.6) est **déclaré** en entretien, non mesuré.
+- **Gains de l'appli à Lyon** (levier 12), calculés à partir des chiffres de §6.1 :
+  - pertes : 82 k€ en 2025 au taux de 8,6 % ; au taux de l'appli (1,8 %), environ 17 k€, soit ≈ 65 k€/an évités ;
+  - trésorerie : 13 jours de facturation gagnés × 3,6 M€ de chiffre d'affaires TTC lyonnais par an ÷ 365 ≈ 130 k€, une fois.
 
 ---
 
