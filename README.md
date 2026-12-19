@@ -61,7 +61,7 @@ One FastAPI app, one deterministic rules engine (`backend/engine/`), one AI agen
 Open **[the live app](https://brevane-production.up.railway.app)**.
 
 1. **Inbox** → first e-mail (a Paris restaurant asking when the technician comes) → **Prepare reply** → the agent looks up the file and drafts a reply with the real slot (Friday, December 5, 1:30–3:30 p.m., part received). **Send**: it goes to the demo inbox, never to the restaurant.
-2. **Customer file** → type `Fratelli` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
+2. **Customer file** → type `Fratelli Paris 15` → Pizzeria Fratelli Paris-15e: the return visit planned on December 1, 8–10 a.m., with the compressor it needs; the Confort contract; three machines; the technicians' reports.
 3. **Invoices to issue** → first card → **Prepare message** → **Send** → the e-mail in **Sent** links to the detailed invoice page.
 4. **Collections** → the "Automatic reminders" panel shows how many went out on their own; open **Sent** to read them.
 5. **Phone** (green button, bottom left, when the line is configured) → **Call** → say the name of one of the example customers and ask "when is the technician coming?" → hang up → the call appears in **Call-backs** with its summary and transcript.
