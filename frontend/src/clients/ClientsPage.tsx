@@ -113,8 +113,6 @@ export default function ClientsPage({ clientId }: { clientId?: string }) {
 
 function Fiche({ s }: { s: ClientSheet }) {
   const c = s.client
-  const actifs = s.contrats.filter((x) => x.statut === 'actif')
-  const aControler = s.controles_fluides.filter((x) => x.statut === 'en_retard' || x.statut === 'jamais').length
   return (
     <div className="fil">
       <header className="fil-tete">
@@ -132,6 +130,19 @@ function Fiche({ s }: { s: ClientSheet }) {
       </header>
 
       <div className="fil-corps">
+        <FicheBlocs s={s} />
+      </div>
+    </div>
+  )
+}
+
+/** Le contenu de la fiche (sans en-tête) : repris tel quel sous la carte d'un rappel. */
+export function FicheBlocs({ s }: { s: ClientSheet }) {
+  const c = s.client
+  const actifs = s.contrats.filter((x) => x.statut === 'actif')
+  const aControler = s.controles_fluides.filter((x) => x.statut === 'en_retard' || x.statut === 'jamais').length
+  return (
+    <>
         {c.autres_comptes.length > 0 && (
           <p className="cl-alerte">Same SIRET as {c.autres_comptes.join(', ')} (duplicate account).</p>
         )}
@@ -250,8 +261,7 @@ function Fiche({ s }: { s: ClientSheet }) {
             </ul>
           )}
         </Bloc>
-      </div>
-    </div>
+    </>
   )
 }
 
