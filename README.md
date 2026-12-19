@@ -14,6 +14,22 @@
 
 > **Judge access:** no login. The app opens on **Call-backs**, with a sidebar: **Call-backs**, **Inbox**, **Customer file**, **Planning**, **Checks & warranties**, then the morning work: **Morning brief**, **Invoices to issue**, **Collections**, **Renewals**, **Quotes to send**, **Quote follow-ups**, and **Sent**. The green phone button (bottom left) calls the overflow line from the browser (allow the microphone). Demo mode is always on: no message ever reaches a real customer; every e-mail goes to the team's demo inbox.
 
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screens/callbacks.png" alt="Call-backs"><br><sub><b>Call-backs</b>: a call the AI took on the overflow line, its summary and the customer's file, ready to call back</sub></td>
+<td width="50%"><img src="docs/assets/screens/brief.png" alt="Morning brief"><br><sub><b>Morning brief</b>: what the AI handled, today's risks, what waits for a human</sub></td>
+</tr>
+<tr>
+<td><img src="docs/assets/screens/renewals.png" alt="Renewals"><br><sub><b>Renewals</b>: offers sent automatically 60 days before expiry, the exact e-mail on the right</sub></td>
+<td><img src="docs/assets/screens/customer-file.png" alt="Customer file"><br><sub><b>Customer file</b>: Paris and Lyon in one place, upcoming visit and the part it needs</sub></td>
+</tr>
+<tr>
+<td><img src="docs/assets/screens/planning.png" alt="Planning"><br><sub><b>Planning</b>: the week's 190 visits crossed with warehouse and van stock</sub></td>
+<td><img src="docs/assets/screens/checks.png" alt="Checks and warranties"><br><sub><b>Checks & warranties</b>: leak checks due under the F-gas rules, warranty claims to chase</sub></td>
+</tr>
+</table>
+
 ---
 
 ## 1. The problem, and who it is for
