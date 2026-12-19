@@ -36,7 +36,7 @@ def _api_error(provider: str, r: httpx.Response) -> RuntimeError:
         detail = r.json().get("message") or r.text
     except ValueError:
         detail = r.text
-    return RuntimeError(f"{provider} a refusé l'envoi (HTTP {r.status_code}) : {str(detail)[:160]}")
+    return RuntimeError(f"{provider} refused the e-mail (HTTP {r.status_code}): {str(detail)[:160]}")
 
 
 def _send_resend(key: str, to: str, subject: str, body: str) -> None:
@@ -50,7 +50,7 @@ def _send_resend(key: str, to: str, subject: str, body: str) -> None:
 def _send_brevo(key: str, to: str, subject: str, body: str) -> None:
     name, address = parseaddr(os.environ.get("EMAIL_FROM", "").strip())
     if not address:
-        raise CanalNonConfigure("EMAIL_FROM absent : Brevo exige une adresse d'expéditeur vérifiée")
+        raise CanalNonConfigure("EMAIL_FROM missing: Brevo requires a verified sender address")
     r = httpx.post("https://api.brevo.com/v3/smtp/email", headers={"api-key": key}, timeout=20,
                    json={"sender": {"name": name or "Brévane (démo)", "email": address}, "to": [{"email": to}],
                          "subject": subject, "textContent": body})
@@ -65,7 +65,7 @@ def _send_email(to: str, subject: str, body: str) -> None:
         return _send_brevo(key, to, subject, body)
     url = os.environ.get("SMTP_URL", "").strip()
     if not url:
-        raise CanalNonConfigure("canal e-mail non configuré (ni RESEND_API_KEY, ni BREVO_API_KEY, ni SMTP_URL)")
+        raise CanalNonConfigure("e-mail channel not configured (no RESEND_API_KEY, BREVO_API_KEY or SMTP_URL)")
     u = urlparse(url)
     if not u.hostname:
         raise CanalNonConfigure("SMTP_URL invalide : hôte manquant")
@@ -96,7 +96,7 @@ def _send_whatsapp(to: str, body: str) -> None:
     token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
     sender = os.environ.get("TWILIO_WHATSAPP_FROM", "").strip()
     if not (sid and token and sender):
-        raise CanalNonConfigure("canal WhatsApp non configuré (identifiants Twilio absents)")
+        raise CanalNonConfigure("WhatsApp channel not configured (no Twilio credentials)")
     from twilio.rest import Client
 
     def wa(n: str) -> str:
@@ -110,19 +110,19 @@ async def send(canal: Literal["email", "whatsapp"], destinataire_prevu: str, obj
     demo = (config.DEMO_EMAIL if canal == "email" else config.DEMO_WHATSAPP).strip()
     livre, erreur = False, None
     if not demo:
-        erreur = f"destinataire démo non configuré ({'DEMO_EMAIL' if canal == 'email' else 'DEMO_WHATSAPP'})"
+        erreur = f"demo recipient not configured ({'DEMO_EMAIL' if canal == 'email' else 'DEMO_WHATSAPP'})"
     else:
-        entete = f"[Mode démo Brévane] Message destiné à {destinataire_prevu}, redirigé vers l'adresse de démonstration.\n\n"
+        entete = f"[Brévane demo mode] Message meant for {destinataire_prevu}, redirected to the demo address.\n\n"
         try:
             if canal == "email":
-                await asyncio.to_thread(_send_email, demo, f"[Démo] {objet}", entete + corps)
+                await asyncio.to_thread(_send_email, demo, f"[Demo] {objet}", entete + corps)
             else:
                 await asyncio.to_thread(_send_whatsapp, demo, f"{entete}*{objet}*\n{corps}")
             livre = True
         except CanalNonConfigure as e:
             erreur = str(e)
         except Exception as e:  # réseau, authentification, refus du serveur : on garde la trace, sans faux succès
-            erreur = f"échec de l'envoi : {e or type(e).__name__}"
+            erreur = f"sending failed: {e or type(e).__name__}"
     msg = OutboxMessage(
         id=f"MSG-{next(_SEQ):04d}", canal=canal, destinataire_prevu=destinataire_prevu, destinataire_demo=demo,
         objet=objet, corps=corps, action_id=action_id, envoye_le=datetime.now(), livre=livre, erreur=erreur, auto=auto,

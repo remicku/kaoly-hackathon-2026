@@ -77,7 +77,7 @@ def sheet(client_id: str) -> dict:
     d = get_data()
     c = primary_account(d, client_id) if get_client(d, client_id) else None
     if c is None:
-        raise HTTPException(404, "Client introuvable.")
+        raise HTTPException(404, "Customer not found.")
     if c.id != client_id:  # on affiche la fiche demandée, en signalant le compte principal
         c = get_client(d, client_id).model_copy(update={"autres_comptes": [c.id, *[x for x in c.autres_comptes
                                                                                    if x != client_id]]})

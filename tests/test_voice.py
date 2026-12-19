@@ -158,7 +158,7 @@ def test_token_needs_config(monkeypatch):
     for k in VOICE_ENV:
         monkeypatch.delenv(k, raising=False)
     r = _api_client().get("/api/voice/token")
-    assert r.status_code == 503 and r.json()["detail"] == "appel navigateur non configuré"
+    assert r.status_code == 503 and r.json()["detail"] == "browser calling is not configured"
 
 
 def test_token_is_a_jwt_for_the_twiml_app(monkeypatch):

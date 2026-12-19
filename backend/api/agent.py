@@ -173,7 +173,7 @@ async def reply_email(message_id: str, body: EmailReply):
     if mail is None:
         raise HTTPException(status_code=404, detail="message inconnu")
     if not body.corps.strip():
-        raise HTTPException(status_code=422, detail="réponse vide")
+        raise HTTPException(status_code=422, detail="empty reply")
     try:
         from backend.outbox import send
     except ImportError:

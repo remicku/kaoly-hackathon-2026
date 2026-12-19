@@ -223,7 +223,7 @@ async def voice_config() -> dict:
 async def voice_token() -> dict:
     """Jeton d'une heure pour appeler la ligne depuis le navigateur (sortant seulement)."""
     if not _browser_ready():
-        raise HTTPException(status_code=503, detail="appel navigateur non configuré")
+        raise HTTPException(status_code=503, detail="browser calling is not configured")
     env = {k: os.environ[k] for k in _BROWSER_VARS}
     token = AccessToken(env["TWILIO_ACCOUNT_SID"], env["TWILIO_API_KEY_SID"], env["TWILIO_API_KEY_SECRET"],
                         identity=f"demo-{secrets.token_hex(4)}", ttl=3600)

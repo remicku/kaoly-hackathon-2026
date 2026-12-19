@@ -81,11 +81,11 @@ def _palier(a: Action) -> str | None:
 def validation_requise(a: Action) -> str | None:
     """Pourquoi cette action ne part pas sans un nom de validateur (None si elle peut partir)."""
     if _palier(a) == "mise_en_demeure":
-        return "mise en demeure"
+        return "formal notice"
     if a.file == "devis":
         q = quotes.get_quote(a.sources.get("devis", ""))
         if (q and q.statut == "a_valider") or a.montant_eur > config.QUOTE_AUTO_SEND_MAX_HT:
-            return f"devis de plus de {config.QUOTE_AUTO_SEND_MAX_HT:,.0f} € HT".replace(",", " ")
+            return f"quote above €{config.QUOTE_AUTO_SEND_MAX_HT:,.0f} excl. VAT"
     return None
 
 
@@ -161,7 +161,7 @@ SYSTEME = (
     "the amounts, dates and references from the context, written exactly as given with the euro sign; never "
     "invent an amount, rate, discount or payment term. Never mention a technical identifier or a context field "
     "name. Exact format: a first line \"Subject: …\", a blank line, then the body, signed \"Sales "
-    "administration, Brévane\". The \"explication_interne\" field (in French) is there to understand the "
+    "administration, Brévane\". The \"explication_interne\" field is there to understand the "
     "situation: do not copy it and never quote an internal statistic (acceptance rate, number of breakdowns, "
     "days waited)."
 )
@@ -264,7 +264,7 @@ async def send(action_id: str, body: Envoi | None = None) -> OutboxMessage:
     corps = b.corps
     q = quotes.get_quote(a.sources.get("devis", "")) if a.file == "devis" else None
     if q and config.PUBLIC_URL:
-        corps += f"\n\nConsulter et accepter le devis : {config.PUBLIC_URL}/devis/{q.id}"
+        corps += f"\n\nView and accept the quote: {config.PUBLIC_URL}/devis/{q.id}"
     if a.file == "factures" and config.PUBLIC_URL:
         corps += f"\n\nYour detailed invoice: {config.PUBLIC_URL}/facture/{a.sources['intervention']}"
     m = await outbox.send("email", a.client.email or "unknown customer address", b.objet, corps, action_id=a.id)
