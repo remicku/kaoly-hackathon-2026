@@ -224,3 +224,77 @@ def create_request(d: BrevaneData, client_id: str, equipement_id: str, symptome:
         "echeance_contractuelle": echeance, "prix_annonce": prix, "site": site,
     }
     return {"demande_id": demande_id, "priorite": priorite, "echeance_contractuelle": echeance, "prix_annonce": prix}
+
+
+# ---------------------------------------------------------------- factures
+def find_invoice(d: BrevaneData, numero: str) -> dict | None:
+    """Facture Sage (Paris) ou EBP (Lyon), au même format."""
+    numero = (numero or "").strip().upper()
+    fi = d.__dict__.get("_fi_by_num")
+    if fi is None:
+        fi = d.__dict__["_fi_by_num"] = {r["numero"].upper(): r for r in d.fi}
+        d.__dict__["_fl_by_num"] = {r["N° pièce"].upper(): r for r in d.fl}
+    r = fi.get(numero)
+    if r:
+        return {"numero": r["numero"], "site": "Paris", "client_id": r["client_ref"], "date": r["date_facture"],
+                "echeance": r["date_echeance"], "nature": r["nature"], "ht": float(r["montant_ht"]),
+                "ttc": float(r["montant_ttc"]), "reglee_le": r["date_reglement"] or None,
+                "relances": int(r["nb_relances"] or 0), "intervention": r["intervention_id"] or None,
+                "contrat_id": r["contrat_id"] or None}
+    r = d.__dict__["_fl_by_num"].get(numero)
+    if r:
+        inv, due, paid = day(r["Date"]), day(r["Echéance"]), day(r["Réglée le"])
+        return {"numero": r["N° pièce"], "site": "Lyon", "client_id": r["Code client"],
+                "date": inv.isoformat() if inv else r["Date"], "echeance": due.isoformat() if due else r["Echéance"],
+                "nature": r["Nature"].lower(), "ht": num(r["Total HT"]) or 0.0, "ttc": num(r["Total TTC"]) or 0.0,
+                "reglee_le": paid.isoformat() if paid else None, "relances": int(r["Relances"] or 0),
+                "intervention": r["Réf. bon"] or None, "contrat_id": None}
+    return None
+
+
+def invoice_diagnostic(d: BrevaneData, inv: dict) -> dict:
+    """Recalcule ce que la facture d'intervention aurait dû être selon le contrat de l'équipement (parc)."""
+    from backend.engine.data import expected_idf, expected_ly, idf_formule, ly_formule, minutes, parts_value
+
+    out = {"numero": inv["numero"], "montant_facture_ht": inv["ht"], "intervention": inv["intervention"],
+           "equipement_id": None, "formule": None, "contrat_id": None, "montant_attendu_ht": None,
+           "ecart_ht": None, "conclusion": ""}
+    iid = inv["intervention"]
+    if inv["nature"] != "intervention" or not iid:
+        out["conclusion"] = "facture sans intervention liée : vérification manuelle par la comptabilité"
+        return out
+    if inv["site"] == "Paris":
+        r = next((x for x in d.idf if x["intervention_id"] == iid), None)
+        if r is None:
+            out["conclusion"] = "intervention introuvable"
+            return out
+        when = day(r["debut_intervention"]) or day(inv["date"])
+        formule = idf_formule(d, r, when)
+        kind = r["type"] if r["statut"] == "terminee" else (
+            "absent" if r["statut"] == "client_absent" and r["type"] == "depannage" else r["type"])
+        expected = expected_idf(kind, formule, int(r["duree_sur_site_min"] or 0), parts_value(d, iid))
+        eq = r["equipement_id"] or None
+    else:
+        r = next((x for x in d.ly if x["N° bon"] == iid), None)
+        if r is None:
+            out["conclusion"] = "bon d'intervention introuvable"
+            return out
+        when = day(r["Date interv"]) or day(inv["date"])
+        formule, _src = ly_formule(d, r, when)
+        kind = {"DEP": "DEP", "RETOUR": "RETOUR", "CTRL FLUIDE": "CTRL"}.get(r["Type"], r["Type"])
+        if r["Etat"] == "CLIENT ABSENT" and r["Type"] == "DEP":
+            kind = "ABSENT"
+        expected = expected_ly(kind, formule, minutes(r["Durée"]) or 0, parts_value(d, iid))
+        eq = r["Matériel"] if r["Matériel"].startswith("EQ-") else None
+    e = d.eq.get(eq or "")
+    contrat = valid_contract(d, e["contrat_id"], when) if e and e["contrat_id"] else client_contract(d, inv["client_id"], when)
+    out.update(equipement_id=eq, formule=formule, contrat_id=contrat["contrat_id"] if contrat and formule else None,
+               montant_attendu_ht=round(expected, 2), ecart_ht=round(inv["ht"] - expected, 2))
+    if formule is None:
+        out["conclusion"] = "équipement non couvert par un contrat à la date de l'intervention : tarif hors contrat"
+    elif out["ecart_ht"] > 1:
+        out["conclusion"] = (f"équipement couvert par le contrat {formule} : la facture dépasse le montant prévu "
+                             f"par le contrat ; à corriger par la comptabilité")
+    else:
+        out["conclusion"] = f"facture conforme au contrat {formule}"
+    return out

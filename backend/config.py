@@ -23,4 +23,5 @@ MODEL: str = os.environ.get("ANTHROPIC_MODEL") or "claude-opus-5-5"
 DEMO_EMAIL: str = os.environ.get("DEMO_EMAIL", "")
 DEMO_WHATSAPP: str = os.environ.get("DEMO_WHATSAPP", "")
 QUOTE_AUTO_SEND_MAX_HT: float = 1500.0
+PUBLIC_URL: str = (os.environ.get("PUBLIC_URL") or "").rstrip("/")  # URL publique, pour les liens envoyés
 DATA_DIR: Path = Path(__file__).parent.parent / "data"

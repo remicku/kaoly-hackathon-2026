@@ -10,12 +10,15 @@ from anthropic import beta_async_tool
 from backend import config
 from backend.engine.data import get_data
 from backend.engine.identity import client_city, find_by_phone, get_client, primary_account, search_clients
+from backend.engine.followups import PRIORITY_QUOTES, dispute_invoice, pause_invoice, prioritize_quote
 from backend.engine.service import (
     account_status,
     coverage,
     create_request,
     equipments,
+    find_invoice,
     intervention_status,
+    invoice_diagnostic,
     leak_check_status,
 )
 
@@ -191,6 +194,215 @@ async def ouvrir_ticket(service: str, resume: str, sources: str) -> str:
                                   "message": f"demande transmise au service {service}"})
 
 
+# ---------------------------------------------------------------- devis et factures
+def _owns(d, client_id: str, other_id: str) -> bool:
+    if client_id == other_id:
+        return True
+    a, b = primary_account(d, client_id), primary_account(d, other_id)
+    return bool(a and b and a.id == b.id)
+
+
+def _open_ticket_sync(service: str, resume: str, sources: str) -> str:
+    ticket = f"TCK-{next(_TICKET_SEQ):04d}"
+    TICKETS[ticket] = {"ticket": ticket, "service": service, "resume": resume, "sources": sources,
+                       "cree_le": datetime.now().isoformat(timespec="seconds")}
+    return ticket
+
+
+def _not_available(name: str, what: str) -> str:
+    return _out(name, {"erreur": f"{what} pas encore disponible : transmettez la demande avec ouvrir_ticket"})
+
+
+async def chercher_pieces(recherche: str, equipement_id: str = "") -> str:
+    """Cherche des pièces dans le catalogue (référence, libellé, prix de vente HT), pour préparer un devis
+    de réparation. Si l'équipement est connu, les pièces de sa marque passent en premier.
+
+    Args:
+        recherche: Pièce cherchée avec les mots du client (ex. « compresseur », « carte de régulation »).
+        equipement_id: Équipement concerné (EQ-...), vide si inconnu.
+    """
+    from backend.engine.identity import _fold
+
+    d = get_data()
+    marque = d.eq.get(equipement_id, {}).get("marque", "")
+    tokens = [t for t in _fold(recherche).split() if len(t) > 2]
+    hits = []
+    for ref, row in d.cat.items():
+        lib = _fold(row["libelle"])
+        score = sum(t in lib for t in tokens)
+        if score:
+            hits.append((-score, row["marque"] != marque, float(row["prix_vente_ht"]), ref))
+    hits.sort()
+    pieces = [{"ref": ref, "libelle": d.cat[ref]["libelle"], "marque": d.cat[ref]["marque"],
+               "prix_vente_ht": float(d.cat[ref]["prix_vente_ht"])} for *_, ref in hits[:8]]
+    return _out("chercher_pieces", {"marque_equipement": marque or None, "pieces": pieces})
+
+
+async def creer_devis(client_id: str, type: str, equipement_id: str = "", pieces: str = "", heures: float = 1.0,
+                      formule: str = "Confort") -> str:
+    """Crée un devis chiffré par le moteur de règles. Sous 1 500 € HT il part tout de suite au client ;
+    au-dessus, il part en validation à l'ADV (annoncez-le au client). Donnez au client le total renvoyé.
+
+    Args:
+        client_id: Identifiant du client.
+        type: "reparation", "contrat" (contrat de maintenance) ou "remplacement" (nouvel équipement).
+        equipement_id: Équipement concerné (EQ-...), vide pour un contrat.
+        pieces: Références catalogue séparées par des virgules (trouvées avec chercher_pieces), réparation seulement.
+        heures: Main d'œuvre estimée en heures (réparation).
+        formule: Pour un contrat : "Essentiel", "Confort" ou "Premium".
+    """
+    d = get_data()
+    ref = get_client(d, client_id)
+    if not ref:
+        return _unknown_client("creer_devis", client_id)
+    if type not in ("reparation", "contrat", "remplacement"):
+        return _out("creer_devis", {"erreur": "type attendu : reparation, contrat ou remplacement"})
+    try:
+        from backend.engine.quotes import price_quote, save_quote
+        from backend.outbox import send
+    except ImportError:
+        return _not_available("creer_devis", "le chiffrage des devis")
+    refs = [p.strip().upper() for p in pieces.split(",") if p.strip()]
+    unknown = [p for p in refs if p not in d.cat]
+    if unknown:
+        return _out("creer_devis", {"erreur": f"références inconnues : {', '.join(unknown)} (utilisez chercher_pieces)"})
+    q = price_quote(d, client_id, type, _today(), equipement_id, refs, heures, formule)
+    envoi = None
+    if q.total_ht <= config.QUOTE_AUTO_SEND_MAX_HT:
+        q.statut = "envoye"
+        lien = f"{config.PUBLIC_URL}/devis/{q.id}"
+        corps = (f"Bonjour,\n\nVoici votre devis {q.id} : {q.total_ht:.2f} € HT, {q.total_ttc:.2f} € TTC.\n"
+                 f"Consultez-le et acceptez-le en un clic : {lien}\n\nLe service client Brévane")
+        msg = await send("email", ref.email or "", f"Votre devis Brévane {q.id}", corps)
+        envoi = {"canal": msg.canal, "livre": msg.livre, "destinataire_demo": msg.destinataire_demo, "erreur": msg.erreur}
+    else:
+        q.statut = "a_valider"
+    save_quote(q)
+    return _out("creer_devis", {"devis": q, "lien": f"/devis/{q.id}", "envoi": envoi,
+                                "message": "devis envoyé au client" if envoi else
+                                "devis au-dessus de 1 500 € HT : validation par l'ADV avant envoi"})
+
+
+async def statut_devis(client_id: str, devis_id: str = "") -> str:
+    """Où en sont les devis du client (statut, date de demande, date d'envoi, montant HT).
+    Statuts : a_envoyer (pas encore parti), envoye / sans_reponse (parti), accepte, refuse.
+
+    Args:
+        client_id: Identifiant du client.
+        devis_id: Numéro du devis si le client le cite, sinon vide.
+    """
+    d = get_data()
+    if not get_client(d, client_id):
+        return _unknown_client("statut_devis", client_id)
+    devis = account_status(d, client_id, _today())["devis"]
+    try:
+        from backend.engine.quotes import QUOTES
+
+        devis = [{"devis_id": q.id, "objet": q.type, "montant_ht": q.total_ht, "statut": q.statut,
+                  "date_demande": q.cree_le.date().isoformat(), "date_envoi": None}
+                 for q in QUOTES.values() if q.client.id == client_id] + devis
+    except ImportError:
+        pass
+    if devis_id:
+        devis = [x for x in devis if x["devis_id"].upper() == devis_id.strip().upper()]
+    for x in devis:
+        if x["devis_id"] in PRIORITY_QUOTES:
+            x["remonte_avant_le"] = PRIORITY_QUOTES[x["devis_id"]]
+    return _out("statut_devis", {"devis": devis[:10]})
+
+
+async def relancer_devis_interne(devis_id: str, date_limite: str) -> str:
+    """Fait remonter un devis pas encore envoyé en tête de la file de l'ADV, avec la date limite du client.
+
+    Args:
+        devis_id: Numéro du devis.
+        date_limite: Date limite donnée par le client, au format AAAA-MM-JJ (calculée depuis la date du jour).
+    """
+    d = get_data()
+    row = next((r for r in d.devis if r["devis_id"].upper() == devis_id.strip().upper()), None)
+    if row is None:
+        return _out("relancer_devis_interne", {"erreur": f"devis {devis_id} introuvable"})
+    try:
+        limite = date.fromisoformat(date_limite.strip())
+    except ValueError:
+        return _out("relancer_devis_interne", {"erreur": "date_limite attendue au format AAAA-MM-JJ"})
+    prioritize_quote(row["devis_id"], limite)
+    return _out("relancer_devis_interne", {"devis_id": row["devis_id"], "date_limite": limite,
+                                           "message": "devis remonté en tête de la file ADV"})
+
+
+async def envoyer_facture(numero: str, client_id: str = "") -> str:
+    """Renvoie un duplicata de facture au client par e-mail.
+
+    Args:
+        numero: Numéro de la facture (FA… pour Paris, LY-F… pour Lyon).
+        client_id: Identifiant du client qui demande.
+    """
+    d = get_data()
+    inv = find_invoice(d, numero)
+    if inv is None or (client_id and not _owns(d, client_id, inv["client_id"])):
+        return _out("envoyer_facture", {"erreur": f"facture {numero} introuvable pour ce client"})
+    try:
+        from backend.outbox import send
+    except ImportError:
+        return _not_available("envoyer_facture", "l'envoi de duplicata")
+    ref = get_client(d, inv["client_id"])
+    corps = (f"Bonjour,\n\nVoici le duplicata de votre facture {inv['numero']} du {inv['date']} : "
+             f"{inv['ht']:.2f} € HT, {inv['ttc']:.2f} € TTC, échéance {inv['echeance']}.\n\nLe service client Brévane")
+    msg = await send("email", (ref.email if ref else "") or "", f"Duplicata facture {inv['numero']}", corps)
+    return _out("envoyer_facture", {"numero": inv["numero"], "ttc": inv["ttc"], "livre": msg.livre,
+                                    "destinataire_demo": msg.destinataire_demo, "erreur": msg.erreur})
+
+
+async def signaler_paiement(client_id: str, numero: str) -> str:
+    """Le client annonce avoir payé une facture : la relance est suspendue 7 jours et le recouvrement prévenu.
+
+    Args:
+        client_id: Identifiant du client.
+        numero: Numéro de la facture concernée.
+    """
+    d = get_data()
+    inv = find_invoice(d, numero)
+    if inv is None or not _owns(d, client_id, inv["client_id"]):
+        return _out("signaler_paiement", {"erreur": f"facture {numero} introuvable pour ce client"})
+    if inv["reglee_le"]:
+        return _out("signaler_paiement", {"numero": inv["numero"], "message": f"facture déjà réglée le {inv['reglee_le']}"})
+    reprise = pause_invoice(inv["numero"], _today())
+    ticket = _open_ticket_sync("recouvrement", f"Paiement annoncé par le client pour {inv['numero']} "
+                                               f"({inv['ttc']:.2f} € TTC) ; relance suspendue jusqu'au {reprise}.",
+                               f"{client_id},{inv['numero']}")
+    return _out("signaler_paiement", {"numero": inv["numero"], "ttc": inv["ttc"], "relance_suspendue_jusqu_au": reprise,
+                                      "ticket": ticket, "message": "relance suspendue, recouvrement prévenu"})
+
+
+async def signaler_contestation(client_id: str, numero: str, motif: str) -> str:
+    """Le client conteste une facture (ex. « je suis sous contrat ») : vérifie dans le parc si l'équipement
+    était couvert et ce que la formule inclut, gèle la relance et transmet un ticket à la comptabilité avec
+    le diagnostic. N'émet jamais d'avoir : expliquez au client que la comptabilité vérifie et revient vers lui.
+
+    Args:
+        client_id: Identifiant du client.
+        numero: Numéro de la facture contestée.
+        motif: Motif de la contestation, avec les mots du client.
+    """
+    d = get_data()
+    inv = find_invoice(d, numero)
+    if inv is None or not _owns(d, client_id, inv["client_id"]):
+        return _out("signaler_contestation", {"erreur": f"facture {numero} introuvable pour ce client"})
+    diag = invoice_diagnostic(d, inv)
+    dispute_invoice(inv["numero"])
+    ticket = _open_ticket_sync("comptabilite", f"Contestation de {inv['numero']} : « {motif} ». Diagnostic : "
+                                               f"{diag['conclusion']} (facturé {diag['montant_facture_ht']} € HT, "
+                                               f"attendu {diag['montant_attendu_ht']} € HT).",
+                               ",".join(x for x in (client_id, inv["numero"], diag["contrat_id"], diag["equipement_id"],
+                                                    diag["intervention"]) if x))
+    return _out("signaler_contestation", {"numero": inv["numero"], "diagnostic": diag, "ticket": ticket,
+                                          "relance": "gelée pendant la vérification",
+                                          "message": "aucun avoir n'est émis par l'agent : la comptabilité vérifie "
+                                                     "et revient vers le client"})
+
+
 TOOL_FUNCS = [identifier_client, statut_intervention, couverture_contrat, lister_equipements, etat_compte,
-              creer_demande, statut_controle_fluides, ouvrir_ticket]
+              creer_demande, statut_controle_fluides, ouvrir_ticket, chercher_pieces, creer_devis, statut_devis,
+              relancer_devis_interne, envoyer_facture, signaler_paiement, signaler_contestation]
 TOOLS = [beta_async_tool(f) for f in TOOL_FUNCS]
