@@ -33,7 +33,7 @@ export function Avatar({ nom, taille = 32 }: { nom: string; taille?: number }) {
 
 export function Squelette() {
   return (
-    <div className="squelette" aria-label="Chargement">
+    <div className="squelette" aria-label="Loading">
       {Array.from({ length: 7 }, (_, i) => (
         <div key={i} className="squelette-ligne">
           <span className="sq sq-rond" />
@@ -106,7 +106,7 @@ export function Vue({
       <section className="volet-liste">{liste}</section>
       <section className="volet-detail">
         <button type="button" className="retour" onClick={onRetour}>
-          Retour à la liste
+          Back to the list
         </button>
         {detail}
       </section>

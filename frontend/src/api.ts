@@ -18,10 +18,10 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'Le serveur ne répond pas. Vérifiez la connexion puis réessayez.')
+    throw new ApiError(0, 'The server is not responding. Check your connection and try again.')
   }
   if (!res.ok) {
-    let message = `Le serveur a renvoyé une erreur ${res.status}.`
+    let message = `The server returned error ${res.status}.`
     try {
       const data = await res.json()
       if (typeof data?.detail === 'string') message = data.detail

@@ -99,3 +99,10 @@ def test_english_amounts_are_checked():
     assert montants_non_sources("That's 1,028.80 € before tax.", sources) == []
     assert montants_non_sources("It will cost €999.", sources) == ["€999"]
     assert montants_non_sources("Roughly 2,500 euros.", sources) == ["2,500 euros"]
+
+
+def test_english_formatted_sources_are_read():
+    from backend.agent.agent import montants_non_sources
+    sources = ['{"montant": "€1,176.38 incl. VAT", "indemnite": "€40.00"}']
+    assert montants_non_sources("Please pay €1,176.38 plus the €40.00 fixed fee.", sources) == []
+    assert montants_non_sources("Please pay €1,176.00.", sources) == ["€1,176.00"]

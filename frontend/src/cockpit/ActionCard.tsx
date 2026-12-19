@@ -7,18 +7,18 @@ import type { Action, ActionRules, FileAction, OutboxMessage } from '../types'
 
 const MONTANT: Record<FileAction, string> = {
   factures: 'Montant attendu HT',
-  recouvrement: 'Reste dû TTC',
+  recouvrement: 'Balance due incl. VAT',
   renouvellements: 'Prix annuel HT',
-  devis: 'Montant du devis HT',
-  relances: 'Montant du devis HT',
+  devis: 'Quote amount excl. VAT',
+  relances: 'Quote amount excl. VAT',
 }
 
 const ECHEANCE: Record<FileAction, string> = {
-  factures: 'À facturer avant le',
-  recouvrement: 'Échue le',
-  renouvellements: 'Renouvellement le',
-  devis: 'À envoyer avant le',
-  relances: 'À relancer le',
+  factures: 'Invoice before',
+  recouvrement: 'Due on',
+  renouvellements: 'Renewal on',
+  devis: 'Send before',
+  relances: 'Follow up on',
 }
 
 const SOURCE: Record<string, string> = {
@@ -58,7 +58,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
       const a = await post<Action>(`/api/actions/${encodeURIComponent(action.id)}/draft`)
       setMessage(a.message ?? '')
     } catch (e) {
-      setErreur(e instanceof ApiError ? e.message : 'La préparation du message a échoué.')
+      setErreur(e instanceof ApiError ? e.message : 'Preparing the message failed.')
     } finally {
       setBusy(null)
     }
@@ -75,7 +75,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
       setEnvoi(m)
       onSent(m)
     } catch (e) {
-      setErreur(e instanceof ApiError ? e.message : "L'envoi a échoué.")
+      setErreur(e instanceof ApiError ? e.message : "Sending failed.")
     } finally {
       setBusy(null)
     }
@@ -88,7 +88,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
       await post<Action>(`/api/actions/${encodeURIComponent(action.id)}/ignore`)
       onIgnored()
     } catch (e) {
-      setErreur(e instanceof ApiError ? e.message : "L'action n'a pas pu être ignorée.")
+      setErreur(e instanceof ApiError ? e.message : "The action could not be ignored.")
       setBusy(null)
     }
   }
@@ -106,13 +106,13 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
             <span>{client.nom}</span>
             {client.enseigne && client.enseigne !== client.nom && <span>{client.enseigne}</span>}
             <span className="tag">{client.site}</span>
-            {validation && <span className="tag tag-validation">Validation requise</span>}
+            {validation && <span className="tag tag-validation">Approval required</span>}
           </p>
         </div>
         <div className="fil-actions">
           {!envoi && (
             <button type="button" className="btn" onClick={ignorer} disabled={busy !== null}>
-              {busy === 'ignore' ? 'Ignorer…' : 'Ignorer'}
+              {busy === 'ignore' ? 'Ignoring…' : 'Ignore'}
             </button>
           )}
           <button type="button" className="btn" onClick={onNext}>
@@ -136,13 +136,13 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
             )}
             {rules?.jours_retard ? (
               <div>
-                <dt>Retard</dt>
-                <dd className="chiffre-alerte">{rules.jours_retard} jours</dd>
+                <dt>Overdue</dt>
+                <dd className="chiffre-alerte">{rules.jours_retard} days</dd>
               </div>
             ) : null}
             {rules?.palier && (
               <div>
-                <dt>Palier de relance</dt>
+                <dt>Reminder stage</dt>
                 <dd>{label(rules.palier)}</dd>
               </div>
             )}
@@ -150,7 +150,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
           <p className="message-texte">{phrase(action.raison)}</p>
           {Object.keys(action.sources).length > 0 && (
             <table className="sources">
-              <caption>Pièces du dossier</caption>
+              <caption>File documents</caption>
               <tbody>
                 {Object.entries(action.sources).map(([k, v]) => (
                   <tr key={k}>
@@ -168,9 +168,9 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
             <header className="message-tete">
               <Avatar nom="Brévane" />
               <div className="message-qui">
-                <strong>{envoi.livre ? 'Message envoyé' : 'Message non envoyé'}</strong>
+                <strong>{envoi.livre ? 'Message sent' : 'Message not sent'}</strong>
                 <span>
-                  {envoi.livre ? `Envoyé à ${envoi.destinataire_demo} par ${label(envoi.canal)}` : envoi.erreur}
+                  {envoi.livre ? `Sent to ${envoi.destinataire_demo} by ${label(envoi.canal)}` : envoi.erreur}
                 </span>
               </div>
               <time className="message-date">{dateHeure(envoi.envoye_le)}</time>
@@ -183,7 +183,7 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
                 </button>
               ) : (
                 <button type="button" className="btn" onClick={() => setEnvoi(null)}>
-                  Revenir au message
+                  Back to the message
                 </button>
               )}
             </div>
@@ -195,52 +195,52 @@ export default function ActionCard({ action, onSent, onIgnored, onNext }: Props)
         <div className="redaction">
           <div className="redaction-tete">
             <span>
-              À <strong>{rules?.destinataire_prevu ?? 'destinataire inconnu'}</strong>
+              To <strong>{rules?.destinataire_prevu ?? 'unknown recipient'}</strong>
             </span>
             {message && (
               <button type="button" className="lien" onClick={preparer} disabled={busy !== null}>
-                {busy === 'draft' ? 'Rédaction…' : 'Rédiger à nouveau'}
+                {busy === 'draft' ? 'Drafting…' : 'Redraft'}
               </button>
             )}
           </div>
           {!message && busy !== 'draft' ? (
             <div className="redaction-vide">
-              <p>L'assistant rédige le message avec les seuls chiffres du dossier. Vous pouvez tout modifier.</p>
+              <p>The assistant drafts the message using only figures from the file. You can edit everything.</p>
               <button type="button" className="btn btn-primaire" onClick={preparer} disabled={busy !== null}>
-                Préparer le message
+                Prepare message
               </button>
             </div>
           ) : (
             <>
               <textarea
                 className="redaction-texte"
-                aria-label="Message au client"
+                aria-label="Message to the customer"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 disabled={busy === 'draft'}
-                placeholder={busy === 'draft' ? 'Rédaction…' : undefined}
+                placeholder={busy === 'draft' ? 'Drafting…' : undefined}
                 rows={9}
               />
               {validation && (
                 <div className="redaction-validation">
                   <label htmlFor="valide-par">
-                    Validation requise ({validation}). Validé par
+                    Approval required ({validation}). Approved by
                   </label>
                   <input
                     id="valide-par"
                     className="champ"
                     value={validePar}
                     onChange={(e) => setValidePar(e.target.value)}
-                    placeholder="Votre nom"
+                    placeholder="Your name"
                     autoComplete="name"
                   />
                 </div>
               )}
               <div className="redaction-pied">
                 <button type="button" className="btn btn-primaire" onClick={envoyer} disabled={!peutEnvoyer}>
-                  {busy === 'send' ? 'Envoi…' : 'Envoyer'}
+                  {busy === 'send' ? 'Sending…' : 'Send'}
                 </button>
-                <span className="redaction-note">Les envois partent vers l'adresse de test.</span>
+                <span className="redaction-note">Messages go to the test address.</span>
               </div>
             </>
           )}

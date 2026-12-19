@@ -23,7 +23,7 @@ from backend.models import Action
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-SIGNATURE = "Cordialement,\nLe service administration des ventes, Brévane"
+SIGNATURE = "Kind regards,\nSales administration, Brévane"
 
 _ETAT: dict = {"dernier_lot": None, "prochain_lot": None, "derniere_erreur": None}
 
@@ -43,45 +43,42 @@ def en_attente() -> list[Action]:
 def message(a: Action) -> tuple[str, str]:
     """(objet, corps) de la relance, selon le palier. Chiffres du moteur uniquement."""
     num = a.sources["facture"]
-    ttc = cockpit._eur(a.montant_eur) + " TTC"
+    ttc = cockpit._eur(a.montant_eur) + " incl. VAT"
     echeance = cockpit._date(a.echeance)
     jours = cockpit._jours_retard(a)
     palier = cockpit._palier(a)
     if palier == "courtois":
-        objet = f"Facture {num} en attente de règlement"
-        corps = (f"Sauf erreur de notre part, la facture {num} d'un montant de {ttc}, arrivée à échéance le "
-                 f"{echeance}, n'a pas encore été réglée.\n\nIl s'agit peut-être d'un simple oubli. Pourriez-vous "
-                 "procéder au règlement dès que possible ? Si le paiement est déjà parti, merci de ne pas tenir "
-                 "compte de ce message.")
+        objet = f"Invoice {num} awaiting payment"
+        corps = (f"Unless we are mistaken, invoice {num} for {ttc}, due on {echeance}, has not been paid yet."
+                 "\n\nIt may simply have been overlooked. Could you arrange payment as soon as possible? If the "
+                 "payment has already been sent, please disregard this message.")
     elif palier == "rappel":
-        objet = f"Rappel : facture {num} échue depuis {jours} jours"
-        corps = (f"Nous revenons vers vous au sujet de la facture {num} d'un montant de {ttc}, échue le "
-                 f"{echeance}.\n\nNous vous remercions de bien vouloir procéder à son règlement dans les "
-                 "meilleurs délais. Si un point de la facture pose question, répondez à ce mail : nous "
-                 "l'examinerons rapidement.")
+        objet = f"Reminder: invoice {num} overdue by {jours} days"
+        corps = (f"We are following up on invoice {num} for {ttc}, due on {echeance}.\n\nWe would be grateful "
+                 "if you could settle it as soon as possible. If anything on the invoice raises a question, reply "
+                 "to this e-mail: we will look into it.")
     elif palier == "appel":
-        objet = f"Facture {num} : faisons le point"
-        corps = (f"La facture {num} d'un montant de {ttc}, échue le {echeance}, reste impayée à ce jour.\n\n"
-                 "Nous souhaitons trouver une solution avec vous. Répondez à ce mail en indiquant un créneau et un "
-                 "numéro de téléphone : notre service vous rappelle pour faire le point.")
+        objet = f"Invoice {num}: let's talk"
+        corps = (f"Invoice {num} for {ttc}, due on {echeance}, is still unpaid.\n\n"
+                 "We would like to find a solution with you. Reply to this e-mail with a time slot and a phone "
+                 "number: our team will call you to discuss it.")
     elif palier == "mise_en_demeure":
-        objet = f"Mise en demeure de payer la facture {num}"
-        corps = (f"La facture {num} d'un montant de {ttc}, échue le {echeance}, demeure impayée à ce jour, soit "
-                 f"{jours} jours après son échéance.\n\nPar le présent message, nous vous mettons en demeure de "
-                 "régler cette somme sous 8 jours à compter de sa réception.\n\nEn application de l'article L441-10 "
-                 "du Code de commerce, tout retard de paiement entraîne de plein droit des pénalités de retard ainsi "
-                 "qu'une indemnité forfaitaire pour frais de recouvrement de "
-                 f"{cockpit._eur(cockpit.INDEMNITE_FORFAITAIRE_EUR)}.\n\nSi vous avez déjà procédé au règlement, "
-                 "merci de ne pas tenir compte de ce message. En cas de désaccord sur la facture, répondez à ce "
-                 "mail : votre dossier sera examiné par notre service.")
+        objet = f"Formal notice to pay invoice {num}"
+        corps = (f"Invoice {num} for {ttc}, due on {echeance}, is still unpaid, {jours} days after its due date."
+                 "\n\nBy this message, we formally request that you pay this sum within 8 days of receipt."
+                 "\n\nUnder article L441-10 of the French Commercial Code, any late payment automatically incurs "
+                 "late-payment penalties and a fixed recovery fee of "
+                 f"{cockpit._eur(cockpit.INDEMNITE_FORFAITAIRE_EUR)}.\n\nIf you have already paid, please "
+                 "disregard this message. If you disagree with the invoice, reply to this e-mail: our team will "
+                 "review your file.")
     else:
         raise ValueError(f"{a.id} : facture non échue, pas de relance")
     if a.client.enseigne:
-        corps += ("\n\nSi le règlement de vos établissements est centralisé, vous pouvez transmettre ce message à "
-                  "votre siège ou nous indiquer le bon interlocuteur.")
+        corps += ("\n\nIf payments for your sites are handled centrally, you can forward this message to your "
+                  "head office or tell us who to contact.")
     if palier != "mise_en_demeure":
-        corps += "\n\nPour toute question, il suffit de répondre à ce mail."
-    return objet, f"Bonjour,\n\n{corps}\n\n{SIGNATURE}"
+        corps += "\n\nFor any question, just reply to this e-mail."
+    return objet, f"Hello,\n\n{corps}\n\n{SIGNATURE}"
 
 
 async def lancer_lot(n: int | None = None) -> list:
@@ -96,7 +93,7 @@ async def lancer_lot(n: int | None = None) -> list:
             _ETAT["derniere_erreur"] = m.erreur
             log.warning("relance auto %s non envoyée : %s", a.id, m.erreur)
             break
-        cockpit._STATE.setdefault(a.id, {}).update(statut="envoye", message=f"Objet : {objet}\n\n{corps}")
+        cockpit._STATE.setdefault(a.id, {}).update(statut="envoye", message=f"Subject: {objet}\n\n{corps}")
         _ETAT["derniere_erreur"] = None
     _ETAT["dernier_lot"] = datetime.now()
     return envoyes

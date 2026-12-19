@@ -48,14 +48,14 @@ def test_unknown_file_is_400(client):
 
 def test_draft_keeps_only_sourced_amounts(client, monkeypatch):
     a = _first(client, "renouvellements")
-    montant = f"{a['montant_eur']:,.2f}".replace(",", " ").replace(".", ",")
+    montant = f"€{a['montant_eur']:,.2f}"
 
     async def fake(system, contexte, max_tokens=2000):
-        return f"Objet : Renouvellement de votre contrat\n\nBonjour,\nLe prix annuel est de {montant} €.\nCordialement"
+        return f"Subject: Renewing your contract\n\nHello,\nThe annual price is {montant}.\nKind regards"
 
     monkeypatch.setattr(llm, "rediger", fake)
     r = client.post(f"/api/actions/{a['id']}/draft")
-    assert r.status_code == 200 and r.json()["message"].startswith("Objet : Renouvellement")
+    assert r.status_code == 200 and r.json()["message"].startswith("Subject: Renewing")
 
 
 def test_draft_with_invented_amount_is_blocked(client, monkeypatch):
@@ -75,7 +75,7 @@ def test_formal_notice_draft_may_cite_the_40_eur_indemnity(client, monkeypatch):
     a = _first(client, "recouvrement", lambda x: "mise en demeure" in x["raison"])
 
     async def fake(system, contexte, max_tokens=2000):
-        assert "40,00 €" in contexte and "L441-10" in system
+        assert "€40.00" in contexte and "L441-10" in system
         return "Objet : Mise en demeure\n\nUne indemnité forfaitaire de 40 € s'ajoute."
 
     monkeypatch.setattr(llm, "rediger", fake)
@@ -148,4 +148,4 @@ def test_invoice_draft_gets_ttc_and_due_date(client, monkeypatch):
 
     monkeypatch.setattr(llm, "rediger", fake)
     assert client.post(f"/api/actions/{a['id']}/draft").status_code == 200
-    assert "TTC" in seen["ctx"] and "echeance_paiement" in seen["ctx"] and "pièce jointe" in seen["sys"]
+    assert "incl. VAT" in seen["ctx"] and "echeance_paiement" in seen["ctx"] and "attachment" in seen["sys"]

@@ -45,7 +45,7 @@ function Entree({ to, icone, libelle, n, actif }: { to: string; icone: string; l
         {ICONES[icone]}
       </svg>
       <span className="side-libelle">{libelle}</span>
-      {n !== undefined && n > 0 && <span className="side-compte">{n.toLocaleString('fr-FR')}</span>}
+      {n !== undefined && n > 0 && <span className="side-compte">{n.toLocaleString('en-US')}</span>}
     </Link>
   )
 }
@@ -61,28 +61,28 @@ type Props = {
 
 export default function Sidebar({ path, aRappeler, nbMails, queues, nbEnvoyes, serveurKo }: Props) {
   return (
-    <nav className="side" aria-label="Boîtes">
+    <nav className="side" aria-label="Inboxes">
       <div className="side-tete">
         <span className="side-logo" aria-hidden="true">
           B
         </span>
         <span className="side-marque">
           <strong>Brévane</strong>
-          <span>Bureau Paris et Lyon</span>
+          <span>Paris & Lyon office</span>
         </span>
       </div>
 
       <div className="side-groupe">
-        <p className="side-titre">Clients</p>
-        <Entree to="/rappels" icone="rappels" libelle="Rappels" n={aRappeler} actif={path === '/rappels'} />
-        <Entree to="/mails" icone="mails" libelle="Mails" n={nbMails} actif={path === '/mails'} />
-        <Entree to="/clients" icone="clients" libelle="Fiche client" actif={path.startsWith('/clients')} />
+        <p className="side-titre">Customers</p>
+        <Entree to="/rappels" icone="rappels" libelle="Call-backs" n={aRappeler} actif={path === '/rappels'} />
+        <Entree to="/mails" icone="mails" libelle="Inbox" n={nbMails} actif={path === '/mails'} />
+        <Entree to="/clients" icone="clients" libelle="Customer file" actif={path.startsWith('/clients')} />
       </div>
 
       <div className="side-groupe">
-        <p className="side-titre">Travail du matin</p>
+        <p className="side-titre">Morning work</p>
         {queues === null ? (
-          <p className="side-attente">Calcul des files…</p>
+          <p className="side-attente">Building queues…</p>
         ) : (
           queues.map((q) => (
             <Entree
@@ -98,13 +98,13 @@ export default function Sidebar({ path, aRappeler, nbMails, queues, nbEnvoyes, s
       </div>
 
       <div className="side-groupe">
-        <p className="side-titre">Historique</p>
-        <Entree to="/envoyes" icone="envoyes" libelle="Envoyés" n={nbEnvoyes} actif={path === '/envoyes'} />
+        <p className="side-titre">History</p>
+        <Entree to="/envoyes" icone="envoyes" libelle="Sent" n={nbEnvoyes} actif={path === '/envoyes'} />
       </div>
 
       {serveurKo && (
         <p className="side-alerte" role="status">
-          Serveur injoignable. Les données affichées peuvent dater.
+          Server unreachable. The data shown may be out of date.
         </p>
       )}
     </nav>

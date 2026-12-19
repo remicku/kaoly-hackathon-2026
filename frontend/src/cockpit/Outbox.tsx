@@ -13,8 +13,8 @@ function Detail({ m }: { m: OutboxMessage }) {
           <p className="fil-sous">
             <span>{m.destinataire_prevu}</span>
             <span className="tag">{label(m.canal)}</span>
-            {m.auto && <span className="tag tag-en_cours">Relance automatique</span>}
-            <span className={`tag ${m.livre ? 'tag-traite' : 'tag-erreur'}`}>{m.livre ? 'Envoyé' : 'Non envoyé'}</span>
+            {m.auto && <span className="tag tag-en_cours">Automatic reminder</span>}
+            <span className={`tag ${m.livre ? 'tag-traite' : 'tag-erreur'}`}>{m.livre ? 'Sent' : 'Not sent'}</span>
           </p>
         </div>
       </header>
@@ -24,7 +24,7 @@ function Detail({ m }: { m: OutboxMessage }) {
             <Avatar nom="Brévane" />
             <div className="message-qui">
               <strong>Brévane</strong>
-              <span>{m.livre ? `Envoyé à ${m.destinataire_demo}` : m.erreur}</span>
+              <span>{m.livre ? `Sent to ${m.destinataire_demo}` : m.erreur}</span>
             </div>
             <time className="message-date">{dateHeure(m.envoye_le)}</time>
           </header>
@@ -32,11 +32,11 @@ function Detail({ m }: { m: OutboxMessage }) {
           <table className="sources">
             <tbody>
               <tr>
-                <th scope="row">Destinataire prévu</th>
+                <th scope="row">Intended recipient</th>
                 <td>{m.destinataire_prevu}</td>
               </tr>
               <tr>
-                <th scope="row">Adresse de test</th>
+                <th scope="row">Test address</th>
                 <td>{m.destinataire_demo}</td>
               </tr>
             </tbody>
@@ -59,12 +59,12 @@ export default function Envoyes({ messages }: { messages: OutboxMessage[] | null
       liste={
         <>
           <header className="liste-tete">
-            <h1>Envoyés</h1>
+            <h1>Sent</h1>
           </header>
           {!messages ? (
             <Squelette />
           ) : messages.length === 0 ? (
-            <Vide titre="Aucun message envoyé">Les mails et relances validés apparaissent ici.</Vide>
+            <Vide titre="No messages sent">Approved e-mails and reminders appear here.</Vide>
           ) : (
             <div className="liste">
               {messages.map((m) => (
@@ -82,7 +82,7 @@ export default function Envoyes({ messages }: { messages: OutboxMessage[] | null
                       <>
                         <span className="tag">{label(m.canal)}</span>
                         {m.auto && <span className="tag tag-en_cours">Automatique</span>}
-                        {!m.livre && <span className="tag tag-erreur">Non envoyé</span>}
+                        {!m.livre && <span className="tag tag-erreur">Not sent</span>}
                       </>
                     ),
                   }}
@@ -92,7 +92,7 @@ export default function Envoyes({ messages }: { messages: OutboxMessage[] | null
           )}
         </>
       }
-      detail={courant ? <Detail key={courant.id} m={courant} /> : <Vide titre="Aucun message sélectionné" />}
+      detail={courant ? <Detail key={courant.id} m={courant} /> : <Vide titre="No message selected" />}
     />
   )
 }

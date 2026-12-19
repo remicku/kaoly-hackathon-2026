@@ -14,9 +14,9 @@ type Etat = "repos" | "connexion" | "en_ligne" | "raccroche";
 function messageErreur(e: unknown): string {
   const err = e as { code?: number; name?: string } | null;
   if (err?.code === 31401 || err?.code === 31208 || err?.name === "NotAllowedError") {
-    return "Micro bloqué : autorisez-le pour ce site, puis rappelez.";
+    return "Microphone blocked: allow it for this site, then call again.";
   }
-  return "L'appel n'a pas abouti. Réessayez dans un instant.";
+  return "The call did not go through. Try again in a moment.";
 }
 
 const chrono = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -110,20 +110,20 @@ export default function Telephone() {
   const exemple = config.clients_exemples[0];
   const sousTitre =
     etat === "connexion"
-      ? "Appel en cours…"
+      ? "Calling…"
       : etat === "en_ligne"
         ? chrono(secondes)
         : etat === "raccroche"
-          ? "Appel terminé"
-          : "Ligne de débordement";
+          ? "Call ended"
+          : "Overflow line";
 
   return (
     <div className="tel-zone">
       {ouvert && (
-        <section className="tel" aria-label="Téléphone">
+        <section className="tel" aria-label="Phone">
           <div className="tel-ecran">
             <div className="tel-barre" aria-hidden="true">
-              <span>{heure.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+              <span>{heure.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</span>
               <span className="tel-encoche" />
               <span className="tel-reseau">
                 <i />
@@ -137,7 +137,7 @@ export default function Telephone() {
               <div className="tel-avatar" aria-hidden="true">
                 B
               </div>
-              <p className="tel-nom">Accueil Brévane</p>
+              <p className="tel-nom">Brévane front desk</p>
               <p className="tel-sous" aria-live="polite">
                 {sousTitre}
               </p>
@@ -155,11 +155,10 @@ export default function Telephone() {
                 </p>
               ) : exemple && !enCours ? (
                 <p>
-                  Présentez-vous, par exemple : « {exemple.nom}, {exemple.site} ». L'appel apparaît ensuite dans
-                  Rappels.
+                  Introduce yourself, for example: "{exemple.nom}, {exemple.site}". The call then shows up in Call-backs.
                 </p>
               ) : enCours ? (
-                <p>Parlez normalement, l'assistant vous écoute.</p>
+                <p>Speak normally, the assistant is listening.</p>
               ) : null}
             </div>
 
@@ -168,16 +167,16 @@ export default function Telephone() {
                 enCours ? (
                   <button type="button" className="tel-rond tel-raccrocher" onClick={raccrocher}>
                     <IconeCombine />
-                    <span className="tel-legende">Raccrocher</span>
+                    <span className="tel-legende">Hang up</span>
                   </button>
                 ) : (
                   <button type="button" className="tel-rond tel-appeler" onClick={appeler}>
                     <IconeCombine />
-                    <span className="tel-legende">Appeler</span>
+                    <span className="tel-legende">Call</span>
                   </button>
                 )
               ) : (
-                <p className="tel-sous">Appelez le numéro ci-dessus.</p>
+                <p className="tel-sous">Call the number above.</p>
               )}
             </div>
             <span className="tel-home" aria-hidden="true" />
@@ -189,7 +188,7 @@ export default function Telephone() {
         type="button"
         className={`tel-lanceur${enCours ? " tel-lanceur-live" : ""}`}
         aria-expanded={ouvert}
-        aria-label={ouvert ? "Fermer le téléphone" : "Ouvrir le téléphone"}
+        aria-label={ouvert ? "Close the phone" : "Open the phone"}
         onClick={() => setOuvert((o) => !o)}
       >
         {ouvert ? <span className="tel-croix" aria-hidden="true">×</span> : <IconeCombine />}
